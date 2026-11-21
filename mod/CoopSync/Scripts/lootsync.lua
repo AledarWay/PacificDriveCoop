@@ -125,8 +125,84 @@ local function setItemFuel(inst, v)
 end
 M.itemFuel = function(inst) return inst and inst:IsValid() and itemFuel(inst, path(inst.Archetype)) or nil end
 M.setItemFuel = setItemFuel
--- an item spec's archetype path (without its sub-containers and fuel)
-function M.archOf(spec) return (spec or ""):match("^([^{*]*)") end
+-- A world item's damage state: the actor's BP_HealthComponent (the white bar, then the red break bar) plus the
+-- gameplay effects on its item instance (SE_Cracked, SE_FlatTire, ...). The owner's two-PC friend test 2026-11-20:
+-- a broken headlight the guest sawed off and threw on the ground arrived INTACT on the host - the other side spawns a
+-- dropped item from its ARCHETYPE alone, and the ES part-state line covers only EQUIPPED slots.
+-- "#H<health>,<break>" only when something is actually damaged, "#E<eff1+eff2>" for the effect classes (sorted).
+-- This is deliberately NOT part of the W| item spec: every loot compare (adoption, import same(), the change pass)
+-- matches by archetype + contents, and the two sides' health drifts from their own physics. It rides as its own tab
+-- field instead: the last field of the client's DROP request and of the host's direct-drop S row.
+local HCOMP
+local function healthComp(a)
+    HCOMP = HCOMP or SFO("/Game/Gameplay/Inventory/GenericItemProperties/Components/BP_HealthComponent.BP_HealthComponent_C")
+    if not (HCOMP and HCOMP:IsValid()) then return nil end
+    local ok, c = pcall(function() return a:GetComponentByClass(HCOMP) end)
+    return ok and c and c:IsValid() and c or nil
+end
+M.healthComp = healthComp
+local function effectListOf(inst)
+    local t = {}
+    pcall(function()
+        local arr = inst.ActiveEffects
+        for i = 1, arr:GetArrayNum() do
+            local e = arr[i]
+            if e and e:IsValid() and not e.IsDirector then t[#t + 1] = e:GetClass():GetFullName():gsub("^%S+%s+", "") end
+        end
+    end)
+    table.sort(t)
+    return t
+end
+-- the state suffix of a world item actor ("" when there is nothing to say: a full-health item needs no #H)
+local function worldState(a)
+    if not (a and a:IsValid()) then return "" end
+    local s = ""
+    local c = healthComp(a)
+    if c then
+        local h, k, mx
+        pcall(function() h = tonumber(c:HC_GetHealth()) end)
+        pcall(function() k = tonumber(c:HC_GetBreakHealth()) end)
+        pcall(function() mx = tonumber(c:HC_GetMaxHealth()) end)
+        if h and ((k and k > 0.05) or (mx and mx > 0 and h < mx - 0.05)) then
+            s = string.format("#H%.1f,%.1f", h, k or 0)
+        end
+    end
+    local eff = effectListOf(a.Instance)
+    if #eff > 0 then s = s .. "#E" .. table.concat(eff, "+") end
+    return s
+end
+-- sets a spawned copy to that state (the game's own setters, as twincar's part state and statesync's wreck parts)
+local function applyWorldState(a, s)
+    if not (a and a:IsValid()) or not s or s == "" then return false end
+    local done = false
+    local h, k = s:match("#H([%-%d.]+),([%-%d.]+)")
+    if h then
+        local c = healthComp(a)
+        if c then
+            pcall(function() c:SetHealth(tonumber(h)) end)
+            if k and tonumber(k) > 0.05 then pcall(function() c.CanBeBreaking = true c:SetBreakHealth(tonumber(k)) end) end
+            done = true
+        end
+    end
+    local es = s:match("#E(.*)$")
+    if es and es ~= "" then
+        local ok, sm = pcall(function() return CoopSyncFirst("BP_StatusEffectManager_C") end)
+        if ok and sm and sm:IsValid() then
+            local inst = a.Instance
+            local have = {}
+            for _, p in ipairs(effectListOf(inst)) do have[p] = true end
+            for p in es:gmatch("[^+]+") do
+                if not have[p] then
+                    local cls = SFO(p)
+                    if cls then pcall(function() sm:AddItemStatusEffect(inst, cls) end) done = true end
+                end
+            end
+        end
+    end
+    return done
+end
+-- an item spec's archetype path (without its sub-containers and fuel; the # guard keeps a state suffix out of it)
+function M.archOf(spec) return (spec or ""):match("^([^{*#]*)") end
 
 local serContainer
 local function serItem(inst, withFuel)
@@ -795,15 +871,21 @@ end
 -- UInventorySystem owns SpawnItemActor; the game instance keeps the live one.
 function M.inventorySystem() return FindFirstOf("DrivingGameInstance").InventorySystem end
 
--- Spawns a world item actor carrying the item described by a "W|<item>" loot string.
+-- Spawns a world item actor carrying the item described by a "W|<item>" loot string. Its damage state is NOT in the
+-- spec: the caller sets it with M.applyWorldState right after (a fresh copy of the archetype is full health).
 function M.spawnWorldItem(loot, xf)
     local spec = loot:match("^W|(.*)$") or ""
-    local archPath = spec:match("^([^{]*)")
+    local archPath = spec:match("^([^{*#]*)")
     local arch = find(archPath)
     if not arch then return nil end
     -- 0 = EItemActorContext::World. Known gap: sub-containers of the item (if any) are not rebuilt.
     return M.inventorySystem():SpawnItemActor(FindFirstOf("PlayerController"), xf, arch, 0, 4)
 end
+-- A world item's damage state (health / break bar / status effects) as a suffix string, and applying it to a copy.
+-- It rides as its own tab field on the client's DROP request and on the host's direct-drop S row, never inside the
+-- W| spec (the loot compares match by archetype + contents; the two sides' health drifts from their own physics).
+M.worldState = worldState
+M.applyWorldState = applyWorldState
 
 -- The import over the host's exact zone (2026-11-12): most actors already hold the host's contents (the same zone
 -- save). same(a, loot): the actor serializes to exactly the host's loot -> nothing to apply (a container still gets

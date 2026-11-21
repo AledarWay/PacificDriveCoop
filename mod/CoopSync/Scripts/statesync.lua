@@ -146,14 +146,23 @@ local function row(a, loot)
     local l, r, s = a:K2_GetActorLocation(), a:K2_GetActorRotation(), a:GetActorScale3D()
     local kind = Sync.isRuntime(a) and "R" or "L"
     local clsPath = a:GetClass():GetFullName():gsub("^%S+ ", "")
-    return string.format("%s\t%s\t%.2f\t%.2f\t%.2f\t%.3f\t%.3f\t%.3f\t%.4f\t%.4f\t%.4f\t%s\t%s",
+    local line = string.format("%s\t%s\t%.2f\t%.2f\t%.2f\t%.3f\t%.3f\t%.3f\t%.4f\t%.4f\t%.4f\t%s\t%s",
         kind, clsPath, l.X, l.Y, l.Z, r.Pitch, r.Yaw, r.Roll, s.X, s.Y, s.Z, Sync.key(a), loot or "")
+    -- A world item's damage state (#H health/break, #E effects) goes after the loot: every S the client sees makes it
+    -- spawn or adopt a copy, and a fresh copy of the archetype would be undamaged. Outside the W| spec, because the
+    -- two sides' health drifts from their own physics and the loot compares (adoption, the change pass, import same())
+    -- must not see that. A full-health item says nothing.
+    if (loot or ""):sub(1, 2) == "W|" then
+        local ok, st = pcall(Loot.worldState, a)
+        if ok and st ~= "" then line = line .. "\t" .. st end
+    end
+    return line
 end
 
 local function parseRow(t, off)
     off = off or 0
     return {
-        kind = t[off + 1], cls = t[off + 2], key = t[off + 12], loot = t[off + 13] or "",
+        kind = t[off + 1], cls = t[off + 2], key = t[off + 12], loot = t[off + 13] or "", state = t[off + 14] or "",
         loc = { X = tonumber(t[off + 3]), Y = tonumber(t[off + 4]), Z = tonumber(t[off + 5]) },
         rot = { Pitch = tonumber(t[off + 6]), Yaw = tonumber(t[off + 7]), Roll = tonumber(t[off + 8]) },
         scale = { X = tonumber(t[off + 9]), Y = tonumber(t[off + 10]), Z = tonumber(t[off + 11]) },
@@ -224,7 +233,7 @@ local function putsOf(cur, old)
         if extra > 0 then
             local pick
             for spec, m in pairs(haveW) do
-                if spec:match("^([^{*]*)") == arch and (not pick or m > (hadW[spec] or 0)) then pick = spec end
+                if spec:match("^([^{*#]*)") == arch and (not pick or m > (hadW[spec] or 0)) then pick = spec end
             end
             if pick then out[#out + 1] = { pick, extra, tileOf(cur, old, pick) } end
         end
@@ -340,6 +349,13 @@ local function hostHandle(t)
         local ok, a = pcall(Loot.spawnWorldItem, t[2], xf)
         -- a canister's fuel (the item's own: a new one of the archetype comes empty)
         if ok and a and tonumber(t[9]) then CoopSyncFuel.set(a, tonumber(t[9])) end
+        -- and its damage state (a broken part the guest sawed off and threw arrives broken, not fresh from the
+        -- archetype; the owner's two-PC friend test 2026-11-20). Applied before the S goes back.
+        if ok and a and t[10] and t[10] ~= "" then
+            local okS, eS = pcall(Loot.applyWorldState, a, t[10])
+            if not okS then err("drop state: " .. tostring(eS)) end
+            count("req_DROP_state")
+        end
         -- (it falls here as it fell there: a world item spawned this way - a car door the guest took off and threw
         -- down - stood in the air on the host, and its positions pulled the guest's falling one up again and again;
         -- owner's alpha 20 test)
@@ -819,6 +835,8 @@ end
 
 -- A local drop this side already asked the host to spawn is adopted instead of creating a second copy. Only those
 -- recorded candidates are checked: scanning and serializing every unmapped item cost 50-110 ms for each W| event.
+-- (The damage state is not in the compared spec: it rides as its own field of the S row, so a copy whose health
+-- drifted from its own fall is still the same unit.)
 local dropAsked = {} -- local actor path -> true
 local function adoptPredicted(e)
     if e.loot:sub(1, 2) ~= "W|" or not next(dropAsked) then return nil end
@@ -911,7 +929,7 @@ local function undoDetach(key, socket)
     if not w then return 0 end
     local wl = w:K2_GetActorLocation()
     for _, a in ipairs(Sync.collect()) do
-        if not reverse[Sync.ref(a)] and Loot.isItemActor(a) and (Loot.serialize(a) or ""):match("^W|([^{]*)") == arch then
+        if not reverse[Sync.ref(a)] and Loot.isItemActor(a) and (Loot.serialize(a) or ""):match("^W|([^{*#]*)") == arch then
             local l = a:K2_GetActorLocation()
             if (l.X - wl.X) ^ 2 + (l.Y - wl.Y) ^ 2 + (l.Z - wl.Z) ^ 2 < 800 ^ 2 then
                 pcall(function() a:K2_DestroyActor() end)
@@ -1010,7 +1028,7 @@ local function clientApply(t)
             -- somebody else (the host's D overtook the detection pass) -> give the copy back
             -- (a PICK this side sent - accepted, or refused and already given back - is not a race)
             if applied and applied:sub(1, 2) == "W|" and not state.pending[key] and not pickSent[key] then
-                local arch = applied:match("^W|([^{]*)")
+                local arch = applied:match("^W|([^{*#]*)")
                 if arch then count("contested_pick_reverted", takeBack(arch, 1)) end
             end
             pickSent[key] = nil
@@ -1027,17 +1045,19 @@ local function clientApply(t)
         if known and not CoopSyncUsable(known) then known = nil end
         local a = known or adoptPredicted(e) or adoptWorld(e) or adoptExisting(e)
         local tS = os.clock()
+        local fresh = false -- (a copy this side just made: the host's damage state has to be put on it)
         if known then
             count("ap_S_known")
             if e.loot ~= "" and e.loot:sub(1, 2) ~= "W|" and not Loot.same(known, e.loot) then applyLoot(known, e.loot) end
         elseif a then
             count("ap_S_adopted")
+            fresh = true
             if e.loot ~= "" and e.loot:sub(1, 2) ~= "W|" and not Loot.same(a, e.loot) then applyLoot(a, e.loot) end
         else
             local err2
             a, err2 = Sync.spawnEntry(e)
             tS = os.clock()
-            if a then count("ap_S_spawned") applyLoot(a, e.loot) else count("ap_S_failed") err("spawn " .. tostring(err2)) end
+            if a then count("ap_S_spawned") fresh = true applyLoot(a, e.loot) else count("ap_S_failed") err("spawn " .. tostring(err2)) end
         end
         -- (where an S's time goes: the adopt scan, the spawn, the loot; over 30 ms)
         local tE = os.clock()
@@ -1048,7 +1068,17 @@ local function clientApply(t)
             mapActor(e.key, a)
             state.applied[e.key] = e.loot
             hostPos[e.key] = { loc = e.loc, rot = e.rot }
-            if e.loot:sub(1, 2) == "W|" then puppet(a) end
+            if e.loot:sub(1, 2) == "W|" then
+                puppet(a)
+                -- a copy of the archetype is UNDAMAGED: put the damage the other side's item had on it (the owner's
+                -- two-PC friend test 2026-11-20: a broken headlight the guest threw on the ground arrived whole here).
+                -- Only for a copy made just now - an actor this side already has keeps its own wear.
+                if fresh and e.state ~= "" then
+                    local okS, eS = pcall(Loot.applyWorldState, a, e.state)
+                    if not okS then err("world state " .. e.key .. ": " .. tostring(eS)) end
+                    count("ap_S_state")
+                end
+            end
         end
     elseif op == "M" then
         local a = resolve(t[2])
@@ -2727,7 +2757,7 @@ local function detectOne(key, live)
     if state.pending[key] then if live then SUB.recheck[key] = true end return end
     if not a then
         if applied:sub(1, 2) == "W|" then
-            pickArch[key] = applied:match("^W|([^{]*)")
+            pickArch[key] = applied:match("^W|([^{*#]*)")
             pickSent[key] = true
             request(key, "PICK\t" .. key)
         end
@@ -2916,7 +2946,7 @@ local function detectDrops()
         local ap = Sync.ref(a)
         if not reverse[ap] and not dropAsked[ap] and Loot.isItemActor(a) then
             local loot = Loot.serialize(a) or ""
-            local arch = loot:match("^W|([^{]*)")
+            local arch = loot:match("^W|([^{*#]*)")
             if arch and lost[arch] and lost[arch].n > 0 then
                 local l = a:K2_GetActorLocation()
                 local close = false
@@ -2927,7 +2957,10 @@ local function detectDrops()
                 if close then
                     local r = a:K2_GetActorRotation()
                     local okF, fv = pcall(CoopSyncFuel.of, a)
-                    send("client.requests", string.format("DROP\t%s\t%.2f\t%.2f\t%.2f\t%.3f\t%.3f\t%.3f\t%s", loot, l.X, l.Y, l.Z, r.Pitch, r.Yaw, r.Roll, okF and tostring(fv) or ""))
+                    -- its damage state (a broken part thrown on the ground arrives broken on the host, not fresh from
+                    -- the archetype); separate from the W| spec so the loot compares stay archetype-based
+                    local okS, st = pcall(Loot.worldState, a)
+                    send("client.requests", string.format("DROP\t%s\t%.2f\t%.2f\t%.2f\t%.3f\t%.3f\t%.3f\t%s\t%s", loot, l.X, l.Y, l.Z, r.Pitch, r.Yaw, r.Roll, okF and tostring(fv) or "", okS and st or ""))
                     count("rq_DROP")
                     dropAsked[ap] = true
                     if CoopSyncAudit then CoopSyncAudit.event("loot", "local drop " .. ap .. " " .. loot:sub(1, 180)) end

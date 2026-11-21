@@ -12,6 +12,9 @@
 --   give LS_ARCH        one item of that archetype into the inventory
 --   dropfuel LS_ARCH LS_FUEL [LS_DX]  a fuel canister on the ground with that much fuel (a carried one leaves the inventory)
 --   fuelnear / setfuelnear LS_ARCH LS_X LS_Y LS_Z [LS_FUEL]  the fuel of the canister there (set first: setfuelnear)
+--   healtharch          an equipped car part here with a health component: "<archetype path>\t<max health>"
+--   dropstate LS_ARCH [LS_HEALTH LS_BREAK LS_DX]  a world item of that archetype put down damaged
+--   healthnear / sethealthnear LS_ARCH LS_X LS_Y LS_Z [LS_HEALTH LS_BREAK]  its health there (st= is the wire state)
 local SOCK = (rawget(_G, "CoopSync") and CoopSync.Loot and CoopSync.Loot.sockOf) or function(q) return q.MySocket:ToString() end -- (a reloaded zone's parts: lootsync M.sockOf)
 local Loot = CoopSync.Loot
 local IM = FindFirstOf("BP_InventoryManager_C")
@@ -46,6 +49,18 @@ local function countIn(c, arch)
         for j = 1, s.Items:GetArrayNum() do if objPath(s.Items[j].Archetype) == arch then n = n + 1 end end
     end
     return n
+end
+-- a world item's damage state as text: "h=/max= bh= canBreak= st=<what the wire carries>"
+local function healthText(a)
+    local hc = Loot.healthComp(a)
+    if not hc then return "h=-1 max=-1 bh=-1 canBreak=-" end
+    local h, mx, bh, cb = -1, -1, -1, "-"
+    pcall(function() h = hc:HC_GetHealth() end)
+    pcall(function() mx = hc:HC_GetMaxHealth() end)
+    pcall(function() bh = hc:HC_GetBreakHealth() end)
+    pcall(function() cb = tostring(hc.CanBeBreaking) end)
+    local st = (select(2, pcall(Loot.worldState, a))) or ""
+    return string.format("h=%.1f max=%.1f bh=%.1f canBreak=%s st=%s", h, mx, bh, cb, st)
 end
 -- world doors (statesync DS): by place, "x,y,z" in 10-unit cells
 local function doors()
@@ -368,5 +383,64 @@ elseif op == "fuelin" then
     end
     table.sort(out)
     return #out > 0 and table.concat(out, ",") or "-"
+elseif op == "healtharch" then
+    -- (test) an equipped car part here with a health component: "<archetype path>\t<max health>" (the LS_N-th, default 1)
+    local HC = StaticFindObject("/Game/Gameplay/Inventory/GenericItemProperties/Components/BP_HealthComponent.BP_HealthComponent_C")
+    local cont = IM.Inventory_CarEquipped
+    if not (cont and cont:IsValid()) then return "no car container" end
+    local names = {}
+    cont:GetSlotNames(names)
+    local seen = 0
+    for i = 1, #names do
+        local sl = cont:GetSlot(names[i]:get())
+        local it = sl and sl:IsValid() and sl.Items:GetArrayNum() > 0 and sl.Items[1]
+        local a = it and it:GetActorManifestation()
+        local hc = a and a:IsValid() and Loot.healthComp(a)
+        if hc then
+            local mx
+            pcall(function() mx = hc:HC_GetMaxHealth() end)
+            if mx and mx > 0 then
+                seen = seen + 1
+                if seen == (LS_N or 1) then return objPath(it.Archetype) .. "\t" .. string.format("%.1f", mx) end
+            end
+        end
+    end
+    return "none"
+elseif op == "dropstate" then
+    -- a world item of LS_ARCH put down 1.5 m ahead DAMAGED (LS_HEALTH on the white bar, LS_BREAK on the red one):
+    -- the state a drop has to carry to the other side (the owner's two-PC friend test 2026-11-20)
+    local arch = Loot.find(LS_ARCH)
+    for _, f in ipairs({ "Inventory_Player", "Inventory_PlayerHand" }) do pcall(function() IM[f]:RemoveItemsOfType(arch, 1) end) end
+    local pawn = FindFirstOf("PlayerController").Pawn
+    local l, fwd = pawn:K2_GetActorLocation(), pawn:GetActorForwardVector()
+    local at = { X = l.X + fwd.X * 150 + (LS_DX or 0), Y = l.Y + fwd.Y * 150, Z = l.Z }
+    local xf = { Translation = at, Rotation = CoopSync.quat(0, 0, 0), Scale3D = { X = 1, Y = 1, Z = 1 } }
+    local w = Loot.spawnWorldItem("W|" .. LS_ARCH, xf)
+    if not (w and w:IsValid()) then return "spawn failed" end
+    local hc = Loot.healthComp(w)
+    if not hc then return string.format("no health comp at %.0f,%.0f,%.0f", at.X, at.Y, at.Z) end
+    if LS_HEALTH then pcall(function() hc:SetHealth(tonumber(LS_HEALTH)) end) end
+    if LS_BREAK then pcall(function() hc.CanBeBreaking = true hc:SetBreakHealth(tonumber(LS_BREAK)) end) end
+    return string.format("dropped at %.0f,%.0f,%.0f", at.X, at.Y, at.Z) .. " " .. healthText(w)
+elseif op == "healthnear" or op == "sethealthnear" then
+    -- the health of the world item of LS_ARCH nearest to LS_X/Y/Z within 600 units ("none"); sethealthnear writes
+    -- LS_HEALTH / LS_BREAK first. st= is what the mod would put on the wire for it.
+    local at = { X = tonumber(LS_X), Y = tonumber(LS_Y), Z = tonumber(LS_Z) }
+    local best, bd
+    for _, a in ipairs(CoopSync.collect()) do
+        if Loot.isItemActor(a) and not CoopSync.inPool(a) and Loot.archOf(Loot.serialize(a) or "") == LS_ARCH then
+            local l = a:K2_GetActorLocation()
+            local d = (l.X - at.X) ^ 2 + (l.Y - at.Y) ^ 2 + (l.Z - at.Z) ^ 2
+            if d < 600 ^ 2 and (not bd or d < bd) then best, bd = a, d end
+        end
+    end
+    if not best then return "none" end
+    if op == "sethealthnear" then
+        local hc = Loot.healthComp(best)
+        if not hc then return "no health comp" end
+        if LS_HEALTH then pcall(function() hc:SetHealth(tonumber(LS_HEALTH)) end) end
+        if LS_BREAK then pcall(function() hc.CanBeBreaking = true hc:SetBreakHealth(tonumber(LS_BREAK)) end) end
+    end
+    return healthText(best)
 end
 return "unknown LS_OP " .. tostring(op)

@@ -18,6 +18,9 @@ Live two-PC test with a friend (2026-11-20):
   waits at the exit under the loading screen until the host's zone is ready, then loads into the same zone. Before, a
   timeout lifted the loading screen while the guest legitimately waited, the world resumed, the car rolled out of the
   exit and the guest stayed in the old zone while the host went on.
+- A broken part you take off your car and throw on the ground now arrives broken on the other player's side too (its
+  health, the red break bar and the cracked/flat effects). Before, a dropped part was recreated from its template alone
+  and showed full health; only parts still fitted to a car carried their damage state.
 Performance:
 - Fewer brief freezes when a lot happens at once (arriving in a zone, reuniting after a split): the mod now spreads a
   big burst of incoming updates over several frames instead of applying it all in one frame. The other player's car and

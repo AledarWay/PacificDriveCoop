@@ -68,6 +68,7 @@ $tests = @(
     @{ name = 'seat-measure';  quick = $true;  cmd = { & "$t\seat-measure-test.ps1" } },
     @{ name = 'instability';   quick = $true;  cmd = { & "$t\instability-test.ps1" } },
     @{ name = 'part-break';    quick = $true;  cmd = { & "$t\part-break-test.ps1" } },
+    @{ name = 'drop-state';    quick = $true;  cmd = { & "$t\drop-state-test.ps1" } },
     @{ name = 'garage-seat';   quick = $true;  cmd = { & "$t\garage-seat-test.ps1" } },
     @{ name = 'backseat';      quick = $true;  cmd = { & "$t\backseat-test.ps1" } },
     @{ name = 'marks';         quick = $true;  cmd = { & "$t\marks-test.ps1" } },

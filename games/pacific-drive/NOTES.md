@@ -4691,3 +4691,52 @@ Owner: "more extended, realistic tests - find and fix the problems".
   variables"). This smooths the rare bursts (stutters); the steady-state apply (~1.25 ms, few lines) is unchanged, so the
   steady ~35 fps (mostly rendering the replicated world) is not raised by this - that needs the Lua-tick hot paths or a
   fidelity tradeoff the owner declined. Validating on sync/interact/loot-live/players/nextzone/twin-state/anomaly/collide.
+
+## Live two-PC friend test (2026-11-20): three more sync findings (reports friend-20261120, Forest_07 ~22:14-22:34)
+- BUG sawing parts off a wreck rollback/hang: the guest DETACH is only a REQUEST; until the host confirms, the host's
+  authoritative U (wreck loot) / M pose stream re-applies the part at its old socket - the detached copy rolls back and,
+  now a loose item actor, hangs at socket height. NACK DETACH -> undoDetach deletes the guest item; unconfirmed requests
+  revert after REVERT_SEC. Both games logged bursts of "Item instance or archetype was null ...
+  CreatePropertyComponentsForActor" / "TRIED TO ADD MANIFESTATION WITHOUT INSTANCE" (guest 19:33-34 UTC: 17+76; host
+  26+244) - the re-apply loop fighting the local detach. statesync.lua DETACH/DROP path; the DROP comment documents the
+  same hang-in-air for dropped doors (alpha 20).
+- BUG broken headlight dropped shows intact on host (owner: guest removed AND dropped it on the ground; host saw it
+  whole): removal synced (EQ empties the twin socket), but the dropped world item is recreated from the ARCHETYPE alone.
+  lootsync.serItem = archetype + sub-containers + fuel (NO durability); spawnWorldItem uses only the archetype;
+  twincar.fillSlot CreateItemInstance fresh; the DROP handler comments "a new one of the archetype comes empty" (fuel
+  special-cased, health not). ES part-state covers only EQUIPPED slots, so an unequipped/dropped broken part has no
+  health sync -> host's copy full health. Guest log SM_CarPart_Headlight_Empty_01_L + _Spare_01_World (19:21:52 UTC);
+  host spawns a fresh _Spare_01_World then empties the socket. FIX direction: carry health/break/effects in the
+  world-item serialization (DROP/S) and apply on spawn.
+- BUG bunny/leech anomalies guest-only, vanish: class BP_Hazard_Leech_Malfunction_C, spawner
+  BP_Hazard_SpawnBubble_Leech_Malfunction_C. The guest generates the zone with its OWN rng before importing the host's
+  spawnlist; its extra leech bubble survived import cleanup (a spawner, not BP_Base_Hazard_C; cleanup removed only 3
+  BP_Hazard_MalfunctionMine_SuperCharger_C). The leeches latched on the guest car, but the stray sweep (STRAY.BASES
+  BP_Base_Hazard_C, 6 s grace) destroys hazards with no host key - "an anomaly the host never had"; the bubble kept
+  respawning them (strays removed BP_Hazard_Leech_Malfunction_C=1 at 22:30:40/43, 22:33:35). Hazard sync (S/HM/HCLAIM/
+  HGRANT) is host->guest on mapped actors only; nothing goes to the host (host roll 0/1). FIX direction: sweep the
+  spawner bubbles too (stop guest-only respawns) / suppress guest-local hazard generation the host doesn't have.
+- Probe lesson: StaticFindObject on an unloaded BP class path + GetSuperClass CRASHED the game (host pid 56864). Do not
+  walk GetSuperClass on a class object that may not be fully loaded; probe an INSTANCE's GetClass():GetSuperClass() in a
+  zone that has the actor instead. Forest_15 has no leech spawners (the friend test was Forest_07); the leech bubble class
+  is /Game/Gameplay/Hazards/Leech/BP_Hazard_SpawnBubble_Leech_Malfunction (also _Leech_Rad). Bug 3 fix needs the spawner
+  bubble base class (to add to STRAY.BASES so guest-only spawners are swept and stop respawning guest-only leeches);
+  find it safely from a leech-zone instance.
+- BUG broken headlight dropped shows intact on host - FIX (lootsync.lua + statesync.lua): a world item's damage state
+  rides as its own wire field, never inside the W| spec. Loot.worldState(a) reads the actor's BP_HealthComponent
+  (HC_GetHealth / HC_GetBreakHealth / HC_GetMaxHealth) and the instance's ActiveEffects classes; it says "#H<h>,<break>"
+  only when something is actually damaged (a full-health item says nothing) plus "#E<eff1+eff2>" sorted.
+  Loot.applyWorldState(a, s) sets it back with the game's own setters: SetHealth, CanBeBreaking + SetBreakHealth (a
+  detached part is not breakable by default - statesync's wreck sweep notes the same), and
+  BP_StatusEffectManager_C AddItemStatusEffect for each effect class the copy does not already have.
+  Wire: the client's DROP request gained the state as its last field after the fuel (t[10]), and statesync's row() adds
+  it as the 14th field of an S row for any W| loot (hostHandle DROP applies it before its S back; clientApply applies it
+  when it spawns or adopts a fresh copy - count ap_S_state). parseRow got `state`, an optional field, so every older
+  reader is unaffected.
+  Why NOT in the W| spec (the first attempt the same evening, which broke the loot compares): the two sides' health
+  drifts from their own physics - fall damage on one copy - so an exact-string compare (adoptPredicted, adoptWorld, the
+  change pass, import same()) would never match and the item would double. Kept out of the spec, adoption matches the
+  way it always did (archetype + contents + place) and the host's copy supplies the damage.
+  The W| archetype parsers still stop at `{ * #` (lootsync.archOf, spawnWorldItem, statesync takeBack/contested_pick/
+  pickArch/detectDrops lost[arch]/haveW pick) - the # guard is only defensive now.
+  Validating on sync/interact/loot-live/loot-share/anchor/car-store/twin-state/nextzone/paint/knock.
