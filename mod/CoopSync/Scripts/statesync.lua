@@ -1770,6 +1770,12 @@ STRAY.BASES = {
     { "BP_WorldItem_Health_C", "stray_item_health", 10, true },
     { "BP_WorldItem_Fuelable_C", "stray_item_fuelable", 10, true },
     { "BP_WorldManifestation_Anchor_C", "stray_item_anchor", 10, true },
+    -- (guest-only leech spawner bubbles: the guest generates the zone with its own RNG, its extra bubble survived
+    -- import cleanup (a spawner, not BP_Base_Hazard_C; cleanup removed only BP_Hazard_MalfunctionMine_SuperCharger_C);
+    -- the leeches latch onto the guest car, but the stray sweep (STRAY.BASES BP_Base_Hazard_C, 6 s grace) destroys
+    -- hazards with no host key - "an anomaly the host never had"; the bubble kept respawning them. Sweep the bubble
+    -- spawner to stop guest-only respawns; longer grace because the host's zone may have the same spawner mapped.)
+    { "BP_Hazard_SpawnBubble_Leech_Malfunction_C", "stray_leech_bubble", 30 },
 }
 STRAY.GRACE_S = 6
 STRAY.NEAR_CM = 600 -- (a world item this close to the player: maybe its own throw, its DROP's S on the way)
