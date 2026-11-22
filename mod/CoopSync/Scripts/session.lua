@@ -193,8 +193,8 @@ local function writeStatus(gstate, world)
         local ok, r = pcall(Players.report)
         puppet = ok and (tostring(r):match("puppet=(%S+)") or "?") or "?"
     end
-    writeFile(chan .. "/status.txt", string.format("role=%s mode=%s state=%s world=%s gstate=%d seq=%d go=%s puppet=%s unpaused=%d weather=%s map=%d/%d/%d gate=%d/%d/%d hitch=%s anim=%s zs=%s twins=%d mapblock=%d cars=%s extra=%d chk=%d cover=%d/%d exitmap=%d/%d/%d travels=%d gmap=%s storm=%s copies=%d note=%s\n",
-        tostring(S.role), S.mode, (S.state:gsub("%s", "_")), world, gstate, S.seq, tostring(S.go), puppet, M.pauseLifted, Weather and Weather.short() or "-", M.mapSent or 0, M.mapApplied or 0, M.mapRestores or 0, M.gateClosed or 0, M.gateOpened or 0, M.exitTaken or 0, Hitch.short(), (Players and Players.puppetAnim and Players.puppetAnim()) or "-", zoneSaveShort(), twinCount(), M.plannerUnbound or 0, M.carsSeen, M.extraCars or 0, CoopSyncChecklist and CoopSyncChecklist.rows or 0, M.covered or 0, S.coverShown and 1 or 0, M.mapClosed or 0, M.zoneExits or 0, M.follows or 0, (Run and Run.stats and Run.stats.travels) or 0, M.guestMap and string.format("%d/%d/%d/%d", M.guestMap.legs, M.guestMap.edges, M.guestMap.travel, M.guestMap.reveal) or "-", (CoopSyncStorm and string.format("%d/%d/%d/%d", CoopSyncStorm.sent or 0, CoopSyncStorm.done or 0, CoopSyncStorm.have or 0, CoopSyncStorm.held or 0) or "-"), M.copiesDropped or 0, ((S.note or ""):gsub("%s", "_"))))
+    writeFile(chan .. "/status.txt", string.format("role=%s mode=%s state=%s world=%s gstate=%d seq=%d go=%s puppet=%s unpaused=%d weather=%s map=%d/%d/%d gate=%d/%d/%d hitch=%s anim=%s zs=%s twins=%d mapblock=%d cars=%s extra=%d chk=%d cover=%d/%d exitmap=%d/%d/%d flash=%d hookpos=%d/%d travels=%d gmap=%s storm=%s copies=%d note=%s\n",
+        tostring(S.role), S.mode, (S.state:gsub("%s", "_")), world, gstate, S.seq, tostring(S.go), puppet, M.pauseLifted, Weather and Weather.short() or "-", M.mapSent or 0, M.mapApplied or 0, M.mapRestores or 0, M.gateClosed or 0, M.gateOpened or 0, M.exitTaken or 0, Hitch.short(), (Players and Players.puppetAnim and Players.puppetAnim()) or "-", zoneSaveShort(), twinCount(), M.plannerUnbound or 0, M.carsSeen, M.extraCars or 0, CoopSyncChecklist and CoopSyncChecklist.rows or 0, M.covered or 0, S.coverShown and 1 or 0, M.mapClosed or 0, M.zoneExits or 0, M.follows or 0, M.mapFlash or 0, (M.mapHookPos and M.mapHookPos.first or 0), (M.mapHookPos and M.mapHookPos.second or 0), (Run and Run.stats and Run.stats.travels) or 0, M.guestMap and string.format("%d/%d/%d/%d", M.guestMap.legs, M.guestMap.edges, M.guestMap.travel, M.guestMap.reveal) or "-", (CoopSyncStorm and string.format("%d/%d/%d/%d", CoopSyncStorm.sent or 0, CoopSyncStorm.done or 0, CoopSyncStorm.have or 0, CoopSyncStorm.held or 0) or "-"), M.copiesDropped or 0, ((S.note or ""):gsub("%s", "_"))))
 end
 
 -- zone ready = generator done for READY_TICKS ticks and MIN_ZONE_S after arriving
@@ -698,6 +698,37 @@ local function onGuestExit(fromGame)
         S.note = "drove out: to the host's map"
     end
 end
+-- UE4SS: for these paths the position whose return value counts is the FIRST one, and it runs after the body
+-- (NOTES "UE4SS pre-hook = after body"): the logic put in the second position never fired, so a map the game opened
+-- for the guest stayed open until the next frame's guard closed it - the brief junction map the owner sees
+-- (2026-11-22: no junction map for the guest at all, the loading screen at once). Both positions now call the same
+-- handler, so the map is closed inside the call that opened it, before this frame is drawn. The handler may run twice
+-- for one call; the counters M.mapHookPos say which position UE4SS calls.
+local function hookFire(where)
+    M.mapHookPos = M.mapHookPos or {}
+    M.mapHookPos[where] = (M.mapHookPos[where] or 0) + 1
+    return S.role == "client"
+end
+local function onExitHook(where)
+    if not hookFire(where) then return end
+    pcall(onGuestExit, true)
+end
+local function onMapOpen(where)
+    if not hookFire(where) then return end
+    -- (a zone's exit gate opens the map without its DoLevelTransition on the guest - nextzone-test: the car in
+    -- the gate, the map open, the hook silent): the map opening with the car in an exit gate is the exit
+    if gameState() == 5 and S.state == "playing" and not S.followPending and carInZoneExit() then pcall(onGuestExit, true) end
+    -- (the guest's garage exit opened the map: the game is not travelling by itself - our join at once, not
+    -- after the 3 s that wait for the game's own travel)
+    if gameState() == 4 and S.joinPending and S.gameTravelAt then
+        S.gameTravelAt, S.exitSeenAt = nil, nil
+        pcall(Hitch.note, "timeline the exit opened the map: our join")
+    end
+    if mapGuard() then
+        if S.joinPending or S.state == "joining" or S.state == "zone: at the exit" then M.raiseCover() end
+        closeMap("hook " .. where)
+    end
+end
 -- the exits' DoLevelTransition, hooked once for the class (every exit: the garage's and the zones')
 local function hookExits()
     if S.exitHooked then return end
@@ -705,27 +736,11 @@ local function hookExits()
     if not (any and any:IsValid()) then return end
     S.exitHooked = true
     local cls = any:GetClass():GetFullName():gsub("^%S+ ", "")
-    pcall(Hook, cls .. ":DoLevelTransition", function() end, function() pcall(onGuestExit, true) end)
+    pcall(Hook, cls .. ":DoLevelTransition", function() onExitHook("first") end, function() onExitHook("second") end)
     local pm = FindFirstOf("BP_ProgressionManager_C")
     local pmCls = pm and pm:GetClass():GetFullName():gsub("^%S+ ", "")
     if pmCls and isFunction(pmCls .. ":Open Map UI") then
-        pcall(Hook, pmCls .. ":Open Map UI", function() end, function()
-            -- (a zone's exit gate opens the map without its DoLevelTransition on the guest - nextzone-test: the car in
-            -- the gate, the map open, the hook silent): the map opening with the car in an exit gate is the exit
-            if S.role == "client" and gameState() == 5 and S.state == "playing" and not S.followPending and carInZoneExit() then
-                pcall(onGuestExit, true)
-            end
-            -- (the guest's garage exit opened the map: the game is not travelling by itself - our join at once, not
-            -- after the 3 s that wait for the game's own travel)
-            if S.role == "client" and gameState() == 4 and S.joinPending and S.gameTravelAt then
-                S.gameTravelAt, S.exitSeenAt = nil, nil
-                pcall(Hitch.note, "timeline the exit opened the map: our join")
-            end
-            if mapGuard() then
-                if S.joinPending or S.state == "joining" or S.state == "zone: at the exit" then M.raiseCover() end
-                closeMap("opened")
-            end
-        end)
+        pcall(Hook, pmCls .. ":Open Map UI", function() onMapOpen("first") end, function() onMapOpen("second") end)
     end
 end
 local function gateTick(gstate)
@@ -734,7 +749,13 @@ local function gateTick(gstate)
     if S.role == "client" and gstate == 5 and S.state == "playing" and not S.followPending and playerMenuOpen() and carInZoneExit() then
         pcall(onGuestExit, true)
     end
-    if mapGuard() and playerMenuOpen() then closeMap("tick") end
+    if mapGuard() and playerMenuOpen() then
+        -- the map was still on screen when this frame's guard ran: the hook that opened it did not close it in the
+        -- same call, so this frame could be drawn with the guest's junction map - the flash the owner sees. Counted
+        -- for the tests (status flash=): with the handler in the hook it stays 0.
+        M.mapFlash = (M.mapFlash or 0) + 1
+        closeMap("tick")
+    end
     if gstate ~= 4 or S.role ~= "client" then S.exitPath = nil return end
     local ex = garageExit()
     if not ex then return end

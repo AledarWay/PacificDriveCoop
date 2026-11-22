@@ -23,6 +23,18 @@ function WaitFor($chan, [scriptblock]$cond, [int]$sec) {
 }
 function NetCtl($chan, [string]$line) { Add-Content "$chan\net-control.txt" $line -Encoding ascii }
 function ExitMap($chan) { $p = ((Status $chan).exitmap -split '/'); @{ closed = [int]$p[0]; exits = [int]$p[1]; follows = [int]$p[2] } }
+# the frames where the guest's junction map was on screen while the mod wanted it closed (session M.mapFlash, status
+# flash=): the owner's wish is 0 - the game opens the map at an exit, the mod closes it inside the same call
+function MapFlash($chan) { [int]((Status $chan).flash) }
+function MapCloses($chan) {
+    $f = Get-ChildItem $chan -Recurse -Filter hitches.log -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $f) { return @() }
+    @(Get-Content $f.FullName -ErrorAction SilentlyContinue) | Where-Object { $_ -match 'map closed' }
+}
+# which hook position UE4SS called for the guest's map open (session M.mapHookPos, status hookpos=)
+function HookPos($chan) { $p = ((Status $chan).hookpos -split '/'); @{ first = [int]$p[0]; second = [int]$p[1] } }
+# no map was on screen a frame AND no close came from the tick: the game's open was answered inside its own call
+function NoFlash($chan) { (((MapFlash $chan) -eq 0) -and (-not (((MapCloses $chan) -join ' ') -match 'closed \(tick\)'))) }
 # the junction (RouteShapeLeg) each side's run is on, from its own descriptor
 function LegOf($dir) { $d = Send $dir "$run local d = Run.describe() return d and (d:match('[^\t]+$') or '-') or 'none'"; $d }
 function Menus($dir) { Send $dir "local v = 0 for _, w in ipairs(FindAllOf('UMG_PlayerMenu_Main_C') or {}) do pcall(function() if w:IsInViewport() and w:IsVisible() then v = v + 1 end end) end return 'menus=' .. v" }
@@ -107,6 +119,8 @@ $hl = LegOf $hd; $cl = LegOf $cd
 Check "both runs on the same junction" ($hl -match '^RouteShapeLeg_' -and $hl -eq $cl) "host $hl | guest $cl"
 $m = Menus $cd
 Check "no junction map open on the guest after the arrival" ($m -eq 'menus=0') "$m exitmap=$($c.exitmap)"
+$hp = HookPos $cchan
+Check "the drive-out: the guest's junction map was never left on a frame (closed inside the call that opened it)" (NoFlash $cchan) "flash=$(MapFlash $cchan) hookpos=$($hp.first)/$($hp.second) closes: $((MapCloses $cchan) -join ' ; ')"
 # (owner's alpha 17-20 tests: the guest's car twice, "EXTRA CAR: 2 cars, 0 twins" after the load - a short while in
 # the owner's log, the whole stay in one nextzone run): own car + the other's twin on each side within a minute
 $end = (Get-Date).AddSeconds(60)
@@ -139,6 +153,10 @@ $c = WaitFor $cchan { param($s) $s.state -eq 'zone:_at_the_exit' -and (ExitMap $
 Start-Sleep 3
 $c = Status $cchan; $x1 = ExitMap $cchan; $m = Menus $cd
 Check "at the exit the guest waits for the host: no map, the screen dark" ($c.state -eq 'zone:_at_the_exit' -and $x1.exits -gt $x0.exits -and $m -eq 'menus=0' -and ($c.cover -split '/')[1] -eq '1') "$m exitmap=$($c.exitmap) cover=$($c.cover) | $($c.raw)"
+# (the owner, 2026-11-22: no junction map for the guest at all - the game opens it at the gate, the mod answers in the
+# same call (flash counts a frame where the map was on screen; a close from the tick means it survived one)
+$hp2 = HookPos $cchan
+Check "at the exit the guest's map was never on screen a frame (the game's open answered in the hook)" (NoFlash $cchan) "flash=$(MapFlash $cchan) hookpos=$($hp2.first)/$($hp2.second) closes: $((MapCloses $cchan) -join ' ; ')"
 Check "the guest did not travel by itself" ($c.world -eq $world1 -and (GuestTravels).travels -eq 1) "world=$($c.world) travels=$((GuestTravels).travels)"
 
 "=== 3. the host drives into the gate and picks a junction"
