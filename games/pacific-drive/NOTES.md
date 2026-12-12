@@ -4740,3 +4740,100 @@ Owner: "more extended, realistic tests - find and fix the problems".
   The W| archetype parsers still stop at `{ * #` (lootsync.archOf, spawnWorldItem, statesync takeBack/contested_pick/
   pickArch/detectDrops lost[arch]/haveW pick) - the # guard is only defensive now.
   Validating on sync/interact/loot-live/loot-share/anchor/car-store/twin-state/nextzone/paint/knock.
+
+## Guest exit map: closed inside the call that opened it (2026-11-22, owner's polish: no junction map at all)
+- The owner's wish: at the zone's exit the guest should not see the junction map even for a moment - the loading cover
+  comes at once. The old code closed the map from the next frame's guard (gateTick), so the game's own open was answered
+  one frame late: the owner saw a brief map. Root cause (UE4SS, these paths): the position whose return value counts is
+  the FIRST callback, and for the game's Blueprint functions the handler runs after the body (NOTES "UE4SS pre-hook =
+  after body"), and POST-only hooks do not fire here - so the logic put in the second position never ran. A pre-hook
+  return can only override a return value, never skip a void body, so the map cannot be blocked from being built: it has
+  to be answered inside the same call.
+- Design: `hookExits` registers BOTH positions of `BP_ProgressionManager_C:Open Map UI` and of
+  `BP_LevelTransition_EnterExit_C:DoLevelTransition` with the SAME handler, so whichever position UE4SS calls runs the
+  close within the game's own call, before this frame is drawn. The handler may run twice per call; `M.mapHookPos`
+  (status `hookpos=first/second`) records which position actually fires - measured, not assumed.
+- Proof that no frame was drawn with the map: `M.mapFlash` (status `flash=`) counts the frames where the guest's player
+  menu was on screen while the mod wanted it closed. A close labelled "tick" in hitches.log means the map survived to
+  the next frame; a close labelled "hook first"/"hook second"/"zone exit"/"garage exit" came from inside the call.
+  nextzone-test steps 1 and 2 assert flash=0 AND no tick-labelled close (helpers `MapFlash`, `MapCloses`, `NoFlash`).
+- Tool lesson (PowerShell 5.1): in argument mode `Check "name" (MapFlash $cchan -eq 0) "..."` parsed `-eq 0` as extra
+  arguments to the function, so the `[bool]$ok` parameter received the integer 0 and the check FAILED even at flash=0.
+  The comparison must be its own parenthesized expression: `Check "name" ((MapFlash $cchan) -eq 0) "..."`. That is why
+  these tests write conditions as `((...) -eq ...)`.
+- Probe lesson: the running Lua state cannot enumerate a class's functions (`FindAllOf("/Script/CoreUObject.Function")`
+  and `FindAllOf("Function")` returned 0), so `local/func-probe.lua` produced nothing; candidate gates are probed by
+  name with `StaticFindObject` + the `isFunction` check. `local/exitmap-probe.lua` is the working probe for the exit
+  gates (ExitActive / EntranceActive / Closed Visible / Can Embark / AutomaticLevelAdvance / IsGarageExit) and the open
+  menus; `a.Leg` on an EnterExit is a TrivialObject - reading it needs pcall.
+
+## Perf harness, part scale, first measured baseline (2026-11-22)
+- Harness `mod/tools/perf-test.ps1`: two headless games from the advanced save, the normal session way (lobby, the host
+  departs, the guest drives into the exit), then a quiet window (nothing happening) and a bot-action burst (-Rounds),
+  reading the F lines and the O lines after a mark per side. Both windows are written to
+  `local\instances\perf\<time>\perf.log`, so a before/after pair is judged on the same shape of work (the save is
+  deterministic: the same seed 3569, the same zone on both sides). `mod\tools\cmds\perf-probe.lua` measures the mod's own
+  hot helpers and the Lua primitives they are made of, per call, in the same run.
+- **Part scale**: `Hitch.part` accumulates in SECONDS, like `M.spent`, because the F line divides the window's sums by
+  frames and multiplies by 1000. The modules measure their parts in ms at the call site, so they must pass `ms/1000`;
+  the first baseline read the parts 1000x too big because of this.
+- **A part is a phase, never the loop itself**: `playersync.timed()` records a part only when the name is not the loop's
+  own top call (`name ~= (M.pfx or ""):gsub("^[^.]*%.", "")`) - otherwise the whole call crowds the real phases out of
+  the F line's top 6. `M.pfx` is the loop running now (on M: playersync's main chunk is at Lua's 200-local limit).
+- PowerShell 5.1 lesson: `Sort-Object <property>` does not order an array of hashtables by that property (the first
+  top-ops helper printed 33,81 for 86,81,33). Use `[pscustomobject]` rows, then `Sort-Object ms -Descending`.
+- Harness lesson: the harness stops every `PenDriverPro` process at start, so running it while the test suite owns the
+  instances killed a suite game and invalidated that suite run. It now refuses to start when a game is already running
+  (the new `-Kill` says the instances are ours).
+- **Baseline (quiet 40 s + burst 5 rounds, `local\instances\perf\20261122-165722`)**, mod ms per frame:
+  * host quiet: 11.4-15.4 (fps 17-21) - `p.apply` 3.6-4.6, `state` 3.1-3.9, `p.frame` 0.6-3.0, `p.send` 2.3-2.6,
+    `session` 0.66-0.79. The `session` tick is the smallest of the five, so "optimize the Lua tick" (in the sense of the
+    session tick) is the least of the work: the money is in the playersync/state loops.
+  * guest quiet: 13.5-30.1 (fps 13-20) - `p.apply` 4.0-11.1, `state` 3.0-7.5, `p.frame` 2.8-3.6, `p.send` 2.1-6.0,
+    `session` 0.87-1.08. One window (worst 981 ms) was the zone load, not the tick.
+  * burst: host 10.4-15.0, guest 13.2-15.6. No O line in this run: the burst was light (drive, trunk, part, ram) and
+    nothing crossed 30 ms - the apply-slice fix (1f1621f) is why the old `players apply` 357 ms spike is gone.
+  * the costliest parts: `p.frame/twin` 2.4-2.7 (the twin's per-frame follow), `p.apply/car_equip` 1.1-3.0,
+    `p.apply/car_pose` 0.7-2.7, `state/t_frame` 1.4-5.5, `state/client_detect_step` 1.5-1.7, `state/client_events` 4.66,
+    `state/t_tour` 0.65-0.8, `p.apply/car_store` 0.86, `state/pass_begin` 0.59.
+  * per call (probe): FindAllOf by class 0.30-0.70 ms, FindFirstOf 0.30-0.45, StaticFindObject on a missing path 73-80
+    (the ~50 ms rule), a widget visibility check 0.00, `carInExit` per gate 0.05-0.15, the native `nfind` 6.5-10.0
+    (670 objects), `FindAllOf("Actor")` 9.9-11.6 (2300-2550 objects), `status_write` 1.20-1.35, `control_read` 0.05.
+- Dropped as measured-no-gain: the `Default__KismetMathLibrary` cache (StaticFindObject on an existing path = 0.00 ms),
+  writing `status.txt` only when it changed (1.2-1.35 ms per call x 1 call per 500 ms tick = ~0.03 ms per frame).
+
+## 2026-12-12 - follow-up on the November performance runs
+
+The later 20261122-225058 log (40 s quiet, 5 rounds) recorded a 342 ms guest send including
+303 ms in s_layout. The host peak was 233 ms in apply including 197 ms in car_store.
+These nested times overlap. The earlier absence of O lines did not reproduce.
+In carghost.midParams each array now stays local for just its loop within the synchronous call.
+A Lua 5.4 fixture with two slots, scalar, vector, layered and transient texture values produced
+identical mat and mesh lines, with 6 array property reads instead of 16. This counts lookups only.
+
+In-game verification (local/instances/perf/20261212-160557, Wilderness_Forest_15, 40 s quiet,
+5 rounds, seed 5). After the burst, local/layout-pair.ps1 compared the previous and deployed layouts
+in the same callback, alternating order for six pairs on each side. All lines were byte-identical.
+Host 340 lines, old/new median 43.5/41.5 ms. Guest 341 lines, 51/38.5 ms. Outliers reached 147 ms
+before and 75 ms after. The ordinary guest s_layout still peaked at 152 ms. Different worlds and
+loads make the November 303 ms peak unsuitable as a direct speedup estimate.
+The probe now uses the stated iteration counts, leaves live messages alone and measures file writes
+on perf-status.txt. Do not compare old x2000 labels directly, the previous loop defaulted to 20.
+
+## 2026-12-12 - guest exit and delayed departure
+
+Initial Quick 43/47 (local/dec12-quick). The first nextzone client died in UE4SS, pid 13820.
+On repeat (local/dec12-repeat), client/chan-n153855 logged a pause at 15:43:01, then cancellation
+at 15:43:05 because the car was outside the gate. The host reached Wilderness_Rocky_07 while the
+guest stayed in Wilderness_Forest_03. The gate test also returns false when an exit is inactive.
+Keeping the covered wait fixed nextzone but staybehind followed immediately in the second Quick
+(local/dec12-final). The transition event alone is insufficient. Verify the guest car near a zone
+gate before committing to the wait. Allow 500 cm around the box during transition and tolerate a
+deactivated gate. Preserve the ordinary active gate and exact bounds check for menu detection.
+
+Final Quick on the combined exit fix, local/dec12-verified/all-summary.txt, 41/47 scenarios passed.
+nextzone 23/23, staybehind 7/7. fuelcan, collide, drop-state, cars, revisit failed. startflow lost
+the client (pid 14116), then passed 30/30 on retry. collide repeated 8/9 (guest health unchanged).
+revisit repeated 10/11, guest mod 31.9 ms/frame vs target <8, nested state/t_frame 24.79,
+state/client_events 24.76, state/apply 24.63. Investigate event composition and per-event cost next.
+The two client exits are not established as related. No crash-rate conclusion from these runs.

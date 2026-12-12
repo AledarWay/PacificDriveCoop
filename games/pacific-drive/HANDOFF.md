@@ -1,7 +1,84 @@
-﻿# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-10-27)
+# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-12)
 
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
+
+## 2026-12-12 - alpha23 in progress, no release tag
+
+On main: 4731151 and d9a503a from the November session, 89d8fc9 (lint launch failure),
+2b588ff (profiling), 15b1ce2 (material array reads), 7bd2d6e (zone exit and stay-behind).
+See the end of NOTES.md for paired layout timings and test results. Older pending/push notes
+below are historical. The final Quick summary is local/dec12-verified/all-summary.txt (41/47).
+The live all-summary.txt was overwritten by three targeted retries. Both exit tests passed.
+Open: fuelcan, collide, drop-state, cars, revisit, intermittent client exits in startflow and nextzone.
+Next: profile guest state/apply in revisit (24.63 of 31.9 ms/frame on retry), preserving event order
+and twin detail. The 12 layout pairs matched exactly but the 152 ms s_layout spike remains.
+Use perf-test only while no suite owns the games. No crash-rate claims from single reruns.
+
+## Latest (2026-11-22) - perf: harness, the first measured baseline, what to optimize next
+**Tooling committed in 2b588ff: `hitch.lua` (`M.part` + the F line's 8th field), `playersync/session/statesync` part labels,
+`mod/tools/perf-test.ps1`, `mod/tools/cmds/perf-probe.lua`. Owner's priorities: smooth event bursts, profile deeper,
+optimize the Lua tick; the twin-fidelity tradeoff is declined.**
+First baseline (`local\instances\perf\20261122-165722`, quiet 40 s + burst 5 rounds, same zone on both sides), mod ms per
+frame: host quiet 11.4-15.4 (fps 17-21), guest quiet 13.5-30.1, burst host 10.4-15.0, guest 13.2-15.6. So the mod's Lua
+is ~28 % of the frame - the tick is worth optimizing, not only the rendering.
+Where the money is: `p.apply` 3.6-4.6, `state` 3.0-7.5, `p.frame` 0.6-3.6, `p.send` 2.1-6.0, `session` 0.66-1.08. The
+`session` tick is the SMALLEST of the five (~0.7-1.1 ms/frame): "optimize the Lua tick" in the narrow sense is the least
+of the work. The costliest parts: `p.frame/twin` 2.4-2.7 (the twin's per-frame follow), `p.apply/car_equip` 1.1-3.0,
+`p.apply/car_pose` 0.7-2.7, `state/t_frame` 1.4-5.5, `state/client_events` 4.66, `state/client_detect_step` 1.5-1.7,
+`state/t_tour` 0.65-0.8, `p.apply/car_store` 0.86, `state/pass_begin` 0.59. No O line in the baseline burst: the apply
+slice (1f1621f) removed the old 357 ms apply spike, nothing crossed 30 ms.
+Two fixes made while profiling: `Hitch.part` accumulates in SECONDS like `M.spent` (the modules measure ms at the call
+site and must pass `ms/1000` - the first baseline read the parts 1000x too big), and `playersync.timed()` records a part
+only for sub-phases, so the loop's own call no longer crowds the real phases out of the top 6.
+Harness lesson: `perf-test.ps1` stops every `PenDriverPro` process at start, so running it while the suite owns the
+instances killed a suite game and invalidated that run (the perf run itself died with "GAME DEAD"). It now refuses to
+start when a game is already running unless `-Kill` says the instances are ours.
+Measured-no-gain, dropped: the `Default__KismetMathLibrary` cache (StaticFindObject on an existing path = 0.00 ms),
+writing `status.txt` only when it changed (~0.03 ms/frame). Per call: FindAllOf by class 0.30-0.70 ms, FindFirstOf
+0.30-0.45, StaticFindObject on a missing path 73-80, a widget check 0.00, `carInExit` per gate 0.05-0.15, native `nfind`
+6.5-10.0, `FindAllOf("Actor")` 9.9-11.6, `status_write` 1.20-1.35, `control_read` 0.05.
+Next: the deeper run (the sub-phases of the top calls, the burst O lines, the extended probe), then one optimization at
+a time, each suite-validated and compared on the same work - candidates: the pooled parse table in `applyTick`, the
+channel-file read per frame (`state/receive`, `apply_read`: a syscall pair ~1.2 ms per call), the cached component and
+door path lists in `twincar` (`watchEquip`'s `contents()` slot scan), the per-frame re-applies (`eq_lights`, `car_pose`),
+throttling the guard scans in `session` (keep the every-tick map-flash proof), smoothing `p.send` and `state` bursts.
+Both November fixes are now on main. Ask the owner before any tag/release.
+
+## Latest (2026-11-22) - the guest's junction map: answered inside the game's own call
+**Commit: d9a503a - session.hookExits calls the same handler in BOTH hook positions; M.mapFlash (status flash=) proves
+no frame showed the map; nextzone-test steps 1 and 2 check flash=0 and that no close came from the tick.**
+The owner's wish: at the exit the guest gets the loading screen at once, not a brief junction map. The old code answered
+the game's `Open Map UI` from the second hook position, which UE4SS does not call for these paths (the first position's
+return counts, and the callback runs after the body), so the map survived one drawn frame until `gateTick` closed it.
+A pre-hook cannot skip a void Blueprint body, so the answer must be a close inside the same call - which is what both
+positions now do. Measured run (nextzone, 2026-11-22): 23/23, the guest's map closes are "map closed (hook first)" at the
+drive-out and the exit, flash=0, hookpos=3/0 (the first position fired three times, the second never). The check itself
+first failed for a PowerShell reason (in argument mode
+`(MapFlash $cchan -eq 0)` passes `-eq 0` as extra args, so `[bool]0` -> FAIL); conditions must be `((...) -eq ...)`.
+Full write-up: NOTES "Guest exit map: closed inside the call that opened it", FIXED-BUGS 2026-11-22. Quick suite after
+the fixes: green, the only failure the known twin-radio sound flake (14/1, "guest: its own break stopped"). Next: the
+perf work (below) - the harness `mod/tools/perf-test.ps1` and `mod/tools/cmds/perf-probe.lua` are written, the first run
+and the tick's per-part labels (Hitch.part + "s.<part>") are the next step.
+
+## Latest (2026-11-22) - guest-only leech spawner bubbles are swept
+**Commit: 4731151 - STRAY.BASES gained BP_Hazard_SpawnBubble_Leech_Malfunction_C (30 s grace).**
+Friend two-PC test (Forest_07, 2026-11-20): the guest generated its zone with its own RNG, so its extra leech bubble
+survived the import cleanup - it is a spawner, not a BP_Base_Hazard_C, and cleanup removed only
+BP_Hazard_MalfunctionMine_SuperCharger_C. The leeches latched onto the guest's car, and the stray sweep destroyed them
+(no host key), while the bubble kept respawning them: an anomaly the host never had. FIX: the sweep covers the bubble
+spawner too (30 s grace, longer because the host's zone may map the same spawner). Live validation pending:
+anomaly-test (the quick suite) in a zone that has leech bubbles - friend's Forest_07 report is the reference.
+
+## Latest (2026-11-22) - dropped parts keep their damage state on the other side
+**Commit: 3650e05 - Fix dropped parts keep their damage state on the other side.**
+The owner's two-PC friend test (2026-11-20) found that a broken headlight the guest sawed off and threw on the ground
+arrived INTACT on the host. Root cause: a world item is spawned from its archetype alone (full health); the ES part-state
+line covers only EQUIPPED slots, so an unequipped/dropped broken part has no health sync. FIX: the item's health, break
+bar and status effects ride as their own tab field on the client's DROP request and on the host's direct-drop S row,
+never inside the W| spec (health drifts from own physics so exact compare would never match). The host applies it before
+the S goes back; the client applies it when it spawns or adopts a fresh copy. Added the drop-state test to the quick
+suite and the loot-share helper commands for testing. Validating on sync/interact/loot-live/loot-share/anchor/car-store/twin-state/nextzone/paint/knock.
 
 ## Latest (2026-11-21) - next-junction split fixed (friend two-PC test); perf diagnosed
 **Commit: 646ad4d - session.lua coverWanted excludes "zone: at the exit"; nextzone-test step 4 (slow save).**
@@ -30,6 +107,15 @@ unchanged). Validated sync/interact/players/loot-live LOOT PASS, twin-state 15/0
 client-side; host pass_begin ~84 ms spikes are inherent tracking), Lua-tick hot paths (small gains). Steady ~35 fps is
 mostly rendering the replicated world - not raised without a fidelity tradeoff the owner declined. NOTE: a rare CivCar
 loot-application zone-import crash (known open, dumps 11A0C582/D369E7D9) aborted one nextzone run; unrelated to these fixes.
+Harness for the perf work: `mod/tools/perf-test.ps1` (two games from the advanced save, a quiet window with nothing
+happening, then a bot-action burst; the F lines per window, both runs written to local\instances\perf\<time>\perf.log so
+a before/after pair is judged on the same shape of work) and `mod/tools/cmds/perf-probe.lua` (ms per call for each lookup
+the tick does). Hot paths read from the code: playerMenuOpen (FindAllOf of the menu widget, up to 3 calls per tick),
+carInZoneExit (FindAllOf of the exits + StaticFindObject of the Kismet math library per gate), garageExit (the same
+FindAllOf again), coverPauseTick (StaticFindObject GameplayStatics + FindFirstOf the controller), writeStatus (3 syscalls
+every tick), the per-frame coverFrame loop; the cheaper route for a world walk is the native fast path
+(spawnsync.nfind with a tag). The tick's parts are now separate labels (`Hitch.part`, `s.<part>` in the F line), so a
+quiet window shows which lookup the tick pays for.
 
 ## Before (2026-11-20) - back-seat exit by the in-car E fixed (live joint test)
 **Commit: d16ba98 - playersync TD.backSeatExit + GetFLDoorAngle pre-hook; backseat-test in-car E coverage.**

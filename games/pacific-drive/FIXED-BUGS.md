@@ -17,6 +17,67 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-12 - guest cancelled a covered exit or followed while staying behind
+
+Symptom:   a waiting guest went back to playing in the previous zone after four seconds.
+Cause:     the active gate test could fail under the cover. Ignoring it without checking the
+           guest car at entry also allowed a remote departure to take a stationary guest along.
+Found by:  nextzone trace at 15:43:01 and 15:43:05, then staybehind with exitmap=3/1/0.
+Fix:       check the guest car near the exit before waiting. While covered, keep the overall
+           five-minute timeout and skip the four-second cancellation.
+Commit:    7bd2d6e    Test: nextzone 23/23, staybehind 7/7. The earlier UE4SS crash is unresolved.
+
+## 2026-12-12 - Lua lint reported success when the compiler could not start
+
+Symptom:   235 files reported OK despite repeated DLL relocation errors.
+Cause:     PowerShell could leave LASTEXITCODE unchanged on a native launch error.
+Found by:  running lua-lint.ps1 with luac54 blocked in the sandbox.
+Fix:       catch launch errors and reject an empty compiler listing before checking globals.
+Test:      the blocked run now exits 1 on audit.lua. The working compiler passes deployment.
+
+## 2026-11-22 - the guest saw the junction map for a moment at the zone exit
+Symptom:   at the zone's exit the guest's screen showed the junction map briefly before the loading cover. The design
+           says the guest never sees the map (only the host picks), so the goal is no map at all, not a closed one.
+Cause:     the map is opened by the game inside BP_ProgressionManager_C:Open Map UI. The mod's handler had been put in
+           the SECOND hook position, which UE4SS does not call for these paths (the FIRST position's return counts, and
+           for a Blueprint function the callback runs after the body). So the open was not answered inside its own call:
+           the map survived until the next frame's guard (gateTick) closed it - one drawn frame. A pre-hook return can
+           override a value, never skip a void body, so the map cannot be prevented from being built.
+Found by:  the hook positions were made measurable, not guessed: both positions call the same handler and count which
+           one fires (status hookpos=first/second); M.mapFlash (status flash=) counts the frames the guest's player menu
+           was on screen while the mod wanted it closed, and hitches.log labels each close by where it came from
+           ("hook first" / "tick"). nextzone-test asserts flash=0 AND no tick-labelled close.
+Fix:       session.hookExits registers the same handler in both positions of Open Map UI and of
+           BP_LevelTransition_EnterExit_C:DoLevelTransition (session.onMapOpen / onExitHook), so the close happens
+           inside the game's own call, before the frame is drawn; gateTick stays as the backstop and counts the flash.
+Commit:    d9a503a    Test: nextzone-test.ps1 steps 1 and 2 (flash=0 and no tick-labelled close). Measured run 2026-11-22:
+           23/23, hookpos=3/0, every close labelled "hook first", no close from the tick.
+
+## 2026-11-22 - the guest-only leech spawner bubble kept respawning anomalies
+Symptom:   on the friend's two-PC test the guest had leeches latched on its car that the host never had; the stray
+           sweep destroyed them, and they came back again and again.
+Cause:     the guest generates the zone with its own RNG before importing the host's spawnlist, so its extra leech
+           bubble survived the import cleanup: the bubble is a spawner, not a BP_Base_Hazard_C, and cleanup removed only
+           BP_Hazard_MalfunctionMine_SuperCharger_C. Hazard sync is host->guest on mapped actors only, so the guest's
+           extra hazards had no host key and the sweep removed them - while the bubble kept respawning them.
+Found by:  the friend's reports (local/reports/friend-20261120, Forest_07): the guest's stray lines
+           "BP_Hazard_Leech_Malfunction_C=1" at 22:30:40/43 and 22:33:35 against a host roll of 0/1.
+Fix:       statesync STRAY.BASES gained BP_Hazard_SpawnBubble_Leech_Malfunction_C with a 30 s grace (longer, because the
+           host's zone may have the same spawner mapped).
+Commit:    4731151    Test: anomaly-test.ps1 (live check in a leech zone pending)
+
+## 2026-11-22 - a part sawed off and dropped arrived intact on the other side
+Symptom:   the guest sawed a broken headlight off and threw it on the ground; on the host the same item looked whole.
+Cause:     a world item is created from its archetype alone (full health): the ES part-state lines cover only EQUIPPED
+           slots, so an unequipped or dropped broken part had no health sync at all.
+Found by:  the friend's two-PC reports (the guest's log named SM_CarPart_Headlight_Empty_01_L and its _Spare_01_World);
+           lootsync.serItem / spawnWorldItem read only archetype + sub-containers + fuel.
+Fix:       lootsync.worldState reads the actor's BP_HealthComponent (health, break health, ActiveEffects) and
+           applyWorldState sets it back with the game's own setters. It rides as its own wire field - the client's DROP
+           request (t[10]) and the 14th field of an S row - never inside the W| spec, because each side's health drifts
+           from its own physics and an exact-string compare would never match.
+Commit:    3650e05    Test: drop-state-test.ps1 (new, in the quick suite)
+
 ## 2026-11-21 - the guest was left behind in the old zone on the next-junction travel
 Symptom:   going to the next junction, the guest reached the zone exit before the host; after a while it loaded back
            into the OLD zone while the host went on to the new one - they split. The guest had to drive out again and
