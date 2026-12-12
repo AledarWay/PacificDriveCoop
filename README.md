@@ -31,7 +31,9 @@ What works now, all tested in-game:
 - Joining later works too. The guest never sees the junction map: while the host's game loads, the guest's
   screen stays on the loading cover, and the guest lands at the junction the host picked.
 - The next zone: the host picks the junction at the zone's exit. The guest drives into the same exit and waits
-  there (no map), then follows the host into the same zone.
+  there (no map), then follows the host into the same zone. At an exit the guest's screen goes straight to the
+  loading cover: the junction map the game opens for the pick is closed inside the same call, so the guest never
+  sees it, not even for a moment.
 
 **Cars**
 - Both cars are real cars on both sides, so screens, gauges, lights, mirrors and collisions all work.

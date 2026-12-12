@@ -636,7 +636,7 @@ local function playerMenuOpen()
     return false
 end
 -- the car inside a level transition's exit volume (the garage exit's drive-through, a zone exit gate)
-local function carInExit(ex, car)
+local function carInExit(ex, car, margin)
     local inside = false
     pcall(function()
         car = car or FindFirstOf("BP_CarManager_C").NewCarActor
@@ -644,15 +644,17 @@ local function carInExit(ex, car)
         local KML = StaticFindObject("/Script/Engine.Default__KismetMathLibrary")
         local l = KML:InverseTransformLocation(box:K2_GetComponentToWorld(), car:K2_GetActorLocation())
         local e = box:GetUnscaledBoxExtent()
-        inside = math.abs(l.X) <= e.X and math.abs(l.Y) <= e.Y and math.abs(l.Z) <= e.Z
+        local pad = margin or 0
+        inside = math.abs(l.X) <= e.X + pad and math.abs(l.Y) <= e.Y + pad and math.abs(l.Z) <= e.Z + pad
     end)
     return inside
 end
 -- the car in an exit volume of the zone's open exit gates
-local function carInZoneExit()
+local function carInZoneExit(transition)
+    local car = Players.ownCarActor()
     for _, e in ipairs(FindAllOf("BP_LevelTransition_EnterExit_C") or {}) do
-        local okE, isExit = pcall(function() return e:IsValid() and e.ExitActive and not e.IsGarageExit end)
-        if okE and isExit and carInExit(e) then return true end
+        local okE, isExit = pcall(function() return e:IsValid() and (transition or e.ExitActive) and not e.IsGarageExit end)
+        if okE and isExit and carInExit(e, car, transition and 500 or 0) then return true end
     end
     return false
 end
@@ -684,7 +686,13 @@ local function onGuestExit(fromGame)
     -- waits there for the host's pick, the screen dark, and follows the host to its zone (zoneExitTick)
     if g == 5 then
         if not S.followPending and S.state == "playing" then
-            S.followPending, S.followAt = true, nowS()
+            -- The host twin can fire DoLevelTransition while the guest stays behind. The gate
+            -- may already be inactive when the hook runs. Allow one car length for the overlap.
+            if not carInZoneExit(true) then
+                pcall(Hitch.note, "timeline ignored exit away from guest car")
+                return
+            end
+            S.followPending, S.followAt, S.followOutAt = true, nowS(), nil
             -- (the host already gone on: its descriptor now is where to go - the guest left behind follows it)
             S.followFrom = S.hostAway and "" or (readFile(Link.docPath(chan, "inbox", "host-run.txt")) or ""):match("^[^\r\n]*")
             M.zoneExits = (M.zoneExits or 0) + 1
@@ -829,9 +837,10 @@ local function zoneExitTick(world, session)
         S.state, S.joinAt = ok and "joining" or "playing", nowS()
         return
     end
-    -- still in the exit? (the host may take its time at the map; the car left the gate = not leaving after all)
-    local inside = carInZoneExit()
-    if inside then S.followOutAt = nil else S.followOutAt = S.followOutAt or nowS() end
+    -- Once covered at the exit the guest cannot drive away. The gate can already be inactive
+    -- or the car past its bounds when the world pauses. Keep the overall timeout below.
+    local waiting = S.state == "zone: at the exit" and S.cover
+    if waiting or carInZoneExit() then S.followOutAt = nil else S.followOutAt = S.followOutAt or nowS() end
     if (S.followOutAt and nowS() - S.followOutAt > 4) or nowS() - (S.followAt or nowS()) > FOLLOW_MAX_S then
         local why = S.followOutAt and "car out of the gate" or "waited too long"
         S.followPending, S.followOutAt, S.followSaveAt, S.followWhy = false, nil, nil, nil

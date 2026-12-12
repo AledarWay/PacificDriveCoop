@@ -6,6 +6,11 @@ Newest first. The installed mod's version is in files\VERSION.txt of the zip.
 
 0.1.0-alpha23 (being prepared)
 ------------------------------
+Zone exits:
+- When the guest drives into an exit first, the loading screen stays up while the host chooses a junction.
+  The guest can still stay behind when only the host drives through the gate.
+- The guest closes the junction map as the game opens it, preventing a brief flash before loading.
+
 Live two-window test (2026-11-20):
 - Getting out of the own car's back seat by the in-car E: the driver's door no longer swings open together with the
   back door. The game always exits through the driver's door and opens it with a physics impulse; the mod now holds it

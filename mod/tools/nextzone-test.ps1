@@ -150,7 +150,7 @@ $gate = Send $hd "for _, e in ipairs(FindAllOf('BP_LevelTransition_EnterExit_C')
 $x0 = ExitMap $cchan
 "  guest: " + (DriveInto $cd $gate)
 $c = WaitFor $cchan { param($s) $s.state -eq 'zone:_at_the_exit' -and (ExitMap $cchan).closed -gt $x0.closed } 20
-Start-Sleep 3
+Start-Sleep 7 # exceed the 4 s gate cancellation window before the host moves
 $c = Status $cchan; $x1 = ExitMap $cchan; $m = Menus $cd
 Check "at the exit the guest waits for the host: no map, the screen dark" ($c.state -eq 'zone:_at_the_exit' -and $x1.exits -gt $x0.exits -and $m -eq 'menus=0' -and ($c.cover -split '/')[1] -eq '1') "$m exitmap=$($c.exitmap) cover=$($c.cover) | $($c.raw)"
 # (the owner, 2026-11-22: no junction map for the guest at all - the game opens it at the gate, the mod answers in the
