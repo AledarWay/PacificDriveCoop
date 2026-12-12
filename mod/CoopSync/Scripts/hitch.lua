@@ -5,9 +5,11 @@
 --   G <time> <gap ms> <world> <ops in the gap: label=ms,...>
 --   O <time> <label> <ms>
 --   N <time> <text>      (a job's summary: the import / cleanup / twin restyle spread over frames)
---   F <time> <fps> <frame ms avg> <frame ms worst> <mod ms per frame> <world> <module=ms,...>   every WINDOW_S: low frame rates the
---     gap lines miss (owner, alpha 9: 15-22 fps in the session, nothing over 250 ms); mod ms = the time of the mod's
---     own loops (every module's loop helper reports it through M.spent)
+--   F <time> <fps> <frame ms avg> <frame ms worst> <mod ms per frame> <world> <module=ms,...> <module/part=ms,...>   every WINDOW_S:
+--     low frame rates the gap lines miss (owner, alpha 9: 15-22 fps in the session, nothing over 250 ms); mod ms = the time of the
+--     mod's own loops (every module's loop helper reports it through M.spent). The last field is the parts of a module's work
+--     (M.part, a label "<module>/<part>"), so a quiet window shows which lookup the tick pays for; a part is inside its
+--     module's line, never added to mod ms twice.
 local M = {}
 
 local GAP_MS, OP_MS = 250, 30
@@ -20,9 +22,23 @@ M.stats = { gaps = 0, worst = 0, ops = 0 }
 local WINDOW_S, LOAD_MS = 10, 1000
 local win = { t0 = nil, frames = 0, ms = 0, worst = 0, mod = 0, by = {} }
 M.fps, M.modMs = -1, -1
+-- the costliest n of { label, ms } pairs as "label=ms"
+local function top(list, n)
+    table.sort(list, function(a, b) return a[2] > b[2] end)
+    local t = {}
+    for i = 1, math.min(#list, n) do t[i] = string.format("%s=%.2f", list[i][1], list[i][2]) end
+    return table.concat(t, ",")
+end
 -- seconds the mod's loops took (summed per window, and per module: label)
 function M.spent(s, label)
     win.mod = win.mod + s
+    if label then win.by[label] = (win.by[label] or 0) + s end
+end
+-- a part of a module's own work (its loop's phases, 2026-11-21): the label is "<module>/<part>", counted for the F
+-- line's labels only, so a quiet window shows what a loop pays for. The whole call was already in M.spent - a part
+-- must not be added to win.mod again (then the labels of a module sum to that module's line).
+-- SECONDS, like M.spent: the modules measure their parts in ms at the call site, so they pass ms/1000 here.
+function M.part(s, label)
     if label then win.by[label] = (win.by[label] or 0) + s end
 end
 
@@ -89,13 +105,14 @@ local function frame()
         M.modMs = win.mod * 1000 / win.frames
         local world = "-"
         pcall(function() world = FindFirstOf("DrivingGameInstance"):GetWorld():GetFName():ToString() end)
-        -- the modules' ms per frame, the costliest first
-        local by = {}
-        for k, v in pairs(win.by) do by[#by + 1] = { k, v * 1000 / win.frames } end
-        table.sort(by, function(a, b) return a[2] > b[2] end)
-        local t = {}
-        for i = 1, math.min(#by, 5) do t[i] = string.format("%s=%.2f", by[i][1], by[i][2]) end
-        write(string.format("F	%s	%.0f	%.1f	%.0f	%.1f	%s	%s", stamp(), M.fps, win.ms / win.frames, win.worst, M.modMs, world, table.concat(t, ",")))
+        -- the modules' ms per frame, the costliest first, then the tick's parts (the costliest 6): the parts are
+        -- inside their module's line, so they are listed in a field of their own and do not crowd the modules out
+        local by, pt = {}, {}
+        for k, v in pairs(win.by) do
+            local x = { k, v * 1000 / win.frames }
+            if k:find("/") then pt[#pt + 1] = x else by[#by + 1] = x end
+        end
+        write(string.format("F	%s	%.0f	%.1f	%.0f	%.1f	%s	%s	%s", stamp(), M.fps, win.ms / win.frames, win.worst, M.modMs, world, top(by, 5), top(pt, 6)))
         win = { t0 = now, frames = 0, ms = 0, worst = 0, mod = 0, by = {} }
     end
     last = now

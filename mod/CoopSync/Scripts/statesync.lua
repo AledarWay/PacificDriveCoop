@@ -89,7 +89,10 @@ local function pend(name, t0)
     p.n = p.n + 1
     if d > p.mx then p.mx = d end
     prof[name] = p
-    if CoopSyncHitch then CoopSyncHitch.op("state " .. name, d) end
+    if CoopSyncHitch then
+        CoopSyncHitch.op("state " .. name, d)
+        CoopSyncHitch.part(d / 1000, "state/" .. name)
+    end
 end
 
 local function count(k, n) state.stats[k] = (state.stats[k] or 0) + (n or 1) end
@@ -3010,11 +3013,14 @@ local function clientFrame(deadline)
     evFrame = evFrame + 1
     local got = receive("host.events")
     local tR = (os.clock() - t0) * 1000
-    if tR > 30 and CoopSyncHitch then CoopSyncHitch.op("state ev receive", tR) end
+    if CoopSyncHitch then
+        CoopSyncHitch.part(tR / 1000, "state/receive")
+        if tR > 30 then CoopSyncHitch.op("state ev receive", tR) end
+    end
     for _, line in ipairs(got) do evQueue[#evQueue + 1] = line end
     local dropped = (#got > 0 and #evQueue - evHead + 1 > COALESCE_AT) and coalesce() or 0
     if #got > 200 and CoopSyncHitch then CoopSyncHitch.note("host events: " .. #got .. " at once, " .. (#evQueue - evHead + 1) .. " waiting, " .. dropped .. " old poses dropped") end
-    local evEnd = os.clock() + EVENTS_MS / 1000
+    local evEnd, tA = os.clock() + EVENTS_MS / 1000, os.clock()
     while evHead <= #evQueue do
         local line = evQueue[evHead]
         evQueue[evHead] = nil
@@ -3028,6 +3034,7 @@ local function clientFrame(deadline)
         if tE > 30 and CoopSyncHitch then CoopSyncHitch.op("state ev " .. (line:match("^[^\t]*") or "?"), tE) end
         if os.clock() > evEnd then break end
     end
+    if CoopSyncHitch then CoopSyncHitch.part(os.clock() - tA, "state/apply") end
     adoptCache = { frame = -1, list = {} } -- event-frame objects are never kept for the next game tick
     local waiting = evHead <= #evQueue
     if not waiting then evQueue, evHead = {}, 1 end

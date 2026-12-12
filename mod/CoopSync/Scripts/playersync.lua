@@ -30,6 +30,15 @@ end
 -- one instance per Lua state (tests dofile the modules from another mod: require would not find it)
 local Link = CoopSyncLink or dofile((debug.getinfo(1, "S").source:match("^@(.*[/\\])") or "./") .. "link.lua")
 
+-- a part of the loop's own work for the hitch log's F line ("<loop label>/<part>", Hitch.part): the loop's whole call
+-- is already counted by its helper, so a part is counted for the labels only. M.pfx is the loop running now; on the
+-- module rather than a local, because this file is already at Lua's 200-local limit in its main function.
+function M.part(name, f, ...)
+    local t0 = os.clock()
+    local r = f(...)
+    if CoopSyncHitch then CoopSyncHitch.part(os.clock() - t0, (M.pfx or "players") .. "/" .. name) end
+    return r
+end
 -- UE4SS loop that really stops: LoopInGameThreadWithDelay ignores the callback's return value in this build
 -- (checked: "return true" after 10 calls -> 210 calls in 3 s), so a loop that "ended" kept running - a test's
 -- drive loop kept writing a car's fields after the car was gone with its map, and the game crashed on travel.
@@ -38,8 +47,10 @@ local function loop(ms, fn, label)
     local h
     h = LoopInGameThreadWithDelay(ms, function()
         -- (an error escaping here made UE4SS drop the loop for good: the co-op menu item never came back, alpha 9)
+        M.pfx = label or "players"
         local t0 = os.clock()
         local ok, r = pcall(fn)
+        M.pfx = nil -- a call outside this loop is not one of its parts
         if CoopSyncHitch then CoopSyncHitch.spent(os.clock() - t0, label or "players") end
         if not ok then
             if CoopSyncHitch then CoopSyncHitch.note("loop error: " .. tostring(r):sub(1, 200)) end
@@ -88,7 +99,14 @@ local function timed(name, f)
     prof[name] = p
     p.ms, p.n = p.ms + dt, p.n + 1
     if dt > p.mx then p.mx = dt end
-    if CoopSyncHitch then CoopSyncHitch.op("players " .. name, dt) end
+    if CoopSyncHitch then
+        CoopSyncHitch.op("players " .. name, dt)
+        -- the loop's own top call is already the module's label in the F line: only its phases are parts, otherwise
+        -- the whole call crowds the real parts out of the top 6
+        if name ~= (M.pfx or ""):gsub("^[^.]*%.", "") then
+            CoopSyncHitch.part(dt / 1000, (M.pfx or "players") .. "/" .. name)
+        end
+    end
     return ok, e
 end
 function M.profile()
@@ -3940,7 +3958,11 @@ local function section(name, t0)
     prof[name] = p
     p.ms, p.n = p.ms + dt, p.n + 1
     if dt > p.mx then p.mx = dt end
-    if CoopSyncHitch then CoopSyncHitch.op("players " .. name, dt) CoopSyncHitch.crumb("players after " .. name) end
+    if CoopSyncHitch then
+        CoopSyncHitch.op("players " .. name, dt)
+        CoopSyncHitch.part(dt / 1000, (M.pfx or "players") .. "/" .. name)
+        CoopSyncHitch.crumb("players after " .. name)
+    end
     return os.clock()
 end
 local function applyTick()
@@ -4886,9 +4908,9 @@ function M.start(syncModule, r, channelDir, opts)
         if gone() then return true end
         local ok, e = timed("apply", applyTick)
         if not ok then err("apply: " .. tostring(e)) end
-        local okD, eD = pcall(TD.doorTick)
+        local okD, eD = pcall(M.part, "door", TD.doorTick)
         if not okD then err("doors: " .. tostring(eD)) end
-        local okN, eN = pcall(TD.nativeTick)
+        local okN, eN = pcall(M.part, "native", TD.nativeTick)
         if not okN then err("native: " .. tostring(eN)) end
     end, "p.apply")
     loop(100, function()
@@ -4897,17 +4919,17 @@ function M.start(syncModule, r, channelDir, opts)
     end)
     loop(1, function()
         if gone() then return true end
-        local okP, eP = pcall(puppetFrame)
+        local okP, eP = pcall(M.part, "puppet", puppetFrame)
         if not okP then err("puppet frame: " .. tostring(eP)) end
-        local okT, eT = pcall(TD.twinFrame)
+        local okT, eT = pcall(M.part, "twin", TD.twinFrame)
         if not okT then err("twin frame: " .. tostring(eT)) end
-        local okR, eR = pcall(TD.RUN.check)
+        local okR, eR = pcall(M.part, "run", TD.RUN.check)
         if not okR then err("run over: " .. tostring(eR)) end
-        local okV, eV = pcall(TD.RUN.drive)
+        local okV, eV = pcall(M.part, "drive", TD.RUN.drive)
         if not okV then err("run over (driver): " .. tostring(eV)) end
-        local okL, eL = pcall(TD.LID.check)
+        local okL, eL = pcall(M.part, "lid", TD.LID.check)
         if not okL then err("lid: " .. tostring(eL)) end
-        local okW, eW = pcall(TD.spinWatch)
+        local okW, eW = pcall(M.part, "spin", TD.spinWatch)
         if not okW then err("spin watch: " .. tostring(eW)) end
         local ok, e = timed("wheel", wheelFrame)
         if not ok then err("wheel: " .. tostring(e)) end

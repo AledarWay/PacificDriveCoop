@@ -81,6 +81,17 @@ local function zoneSaveOn() return ZoneSave ~= nil and CoopSyncZoneSave ~= false
 -- one instance per Lua state (tests dofile the modules from another mod: require would not find it)
 local Link = CoopSyncLink or dofile((debug.getinfo(1, "S").source:match("^@(.*[/\\])") or "./") .. "link.lua")
 
+-- one part of the tick, timed for the hitch log's F line (the owner, 2026-11-21: "profile deeper"): the label is
+-- "session/<name>", counted for the labels only (Hitch.part), never added again to the mod's total, which the whole
+-- tick already paid through the loop helper. So a quiet window shows which lookup the tick pays for. The caller keeps
+-- its own pcall, so an error behaves exactly as before: pcall(part, "lobby", lobbyTick, gstate, world).
+local function part(name, f, ...)
+    local t0 = os.clock()
+    local r = f(...)
+    if Hitch then Hitch.part(os.clock() - t0, "session/" .. name) end
+    return r
+end
+
 local function nowS() return os.clock() end
 local function readFile(p)
     if p:sub(1, 4) == "doc:" then return Link.read(p) end
@@ -746,10 +757,11 @@ end
 local function gateTick(gstate)
     if gstate == 4 or gstate == 5 then pcall(hookExits) end
     -- (a map that opened anyway: a hook missed, or the game's own way in)
-    if S.role == "client" and gstate == 5 and S.state == "playing" and not S.followPending and playerMenuOpen() and carInZoneExit() then
+    if S.role == "client" and gstate == 5 and S.state == "playing" and not S.followPending and
+        part("menu", playerMenuOpen) and part("exit", carInZoneExit) then
         pcall(onGuestExit, true)
     end
-    if mapGuard() and playerMenuOpen() then
+    if mapGuard() and part("menu", playerMenuOpen) then
         -- the map was still on screen when this frame's guard ran: the hook that opened it did not close it in the
         -- same call, so this frame could be drawn with the guest's junction map - the flash the owner sees. Counted
         -- for the tests (status flash=): with the handler in the hook it stays 0.
@@ -757,7 +769,7 @@ local function gateTick(gstate)
         closeMap("tick")
     end
     if gstate ~= 4 or S.role ~= "client" then S.exitPath = nil return end
-    local ex = garageExit()
+    local ex = part("gate", garageExit)
     if not ex then return end
     local open = S.go or S.joinPending
     local active = false
@@ -1222,20 +1234,22 @@ end
 M.coverInfo = function() return string.format("cover=%s since=%s paused=%s", tostring(S.cover), tostring(S.coverSince), tostring(S.coverPaused)) end
 
 local function tick()
-    readControl()
-    pcall(Link.tick)
-    readNet()
-    keepRunning()
+    pcall(part, "read", readControl)
+    pcall(part, "link", Link.tick)
+    pcall(part, "net", readNet)
+    pcall(part, "keep", keepRunning)
+    local t0 = os.clock()
     local gstate, world = gameState(), Sync.worldName()
+    if Hitch then Hitch.part(os.clock() - t0, "session/state") end
     -- tests: $COOPTEST_FPS caps the frame rate (a slow PC), set again in every world (-ExecCmds did not hold)
     if TEST_FPS and world ~= S.fpsWorld then
         S.fpsWorld = world
         pcall(function() KSL():ExecuteConsoleCommand(FindFirstOf("PlayerController"), "t.MaxFPS " .. TEST_FPS, nil) end)
     end
-    pcall(lobbyTick, gstate, world)
-    if ZoneSave then pcall(ZoneSave.tick) end
-    if S.role == "host" then hostTick(gstate, world)
-    elseif S.role == "client" then clientTick(gstate, world) end
+    pcall(part, "lobby", lobbyTick, gstate, world)
+    if ZoneSave then pcall(part, "zsave", ZoneSave.tick) end
+    if S.role == "host" then pcall(part, "role", hostTick, gstate, world)
+    elseif S.role == "client" then pcall(part, "role", clientTick, gstate, world) end
     S.world = world -- audit.lua reads this without an engine lookup (nil at the mod's startup)
     -- the timeline (owner, 2026-11-09: "the guest's join takes long - check the timings for needless waits"): every
     -- change of the state, the game state or the world into the hitch log, and the last ones for the tests
@@ -1250,17 +1264,17 @@ local function tick()
         M.timeline[#M.timeline + 1] = string.format("%.1f:%s", t, line)
         if #M.timeline > 60 then table.remove(M.timeline, 1) end
     end
-    S.cover = coverWanted(gstate, world)
+    S.cover = part("cover", coverWanted, gstate, world)
     -- the import / cleanup jobs take a bigger slice of each frame while the guest's screen is covered (its frame rate
     -- unseen): the same work in fewer frames (owner, 2026-11-09: 4.5 s of import spread over 14 s)
     pcall(function() Sync.sliceMs = S.cover and LOAD_SLICE_MS or nil end)
-    if S.role == "client" or S.coverPaused then pcall(coverPauseTick, gstate) end
+    if S.role == "client" or S.coverPaused then pcall(part, "coverPause", coverPauseTick, gstate) end
     -- (the controller looked up again every tick: a level load leaves the old one valid-looking for a while)
     if S.cover then M.covered, S.coverPC = (M.covered or 0) + 1, FindFirstOf("PlayerController") end
-    pcall(carWatch, gstate)
+    pcall(part, "car", carWatch, gstate)
     -- the co-op checklist in the garage (checklist.lua)
     if CoopSyncChecklist then pcall(CoopSyncChecklist.tick) end
-    writeStatus(gstate, world)
+    pcall(part, "status", writeStatus, gstate, world)
 end
 
 -- chanDir: the channel directory (nil = $COOPSYNC_CHAN or <Saved>/CoopSync)
@@ -1301,7 +1315,12 @@ function M.start(syncModule, runModule, chanDir)
     if okR and Radio then
         loop(100, function() pcall(Radio.clockTick, S.role ~= nil) end)
     end
-    loop(1, function() if S.cover or S.coverShown then coverFrame() end end) -- (every frame: see coverWanted)
+    loop(1, function()
+        if not (S.cover or S.coverShown) then return end
+        local t0 = os.clock()
+        coverFrame()
+        if Hitch then Hitch.part(os.clock() - t0, "session/coverFrame") end
+    end) -- (every frame: see coverWanted)
     loop(TICK_MS, function()
         local ok, e = pcall(tick)
         if not ok then S.note = "tick error: " .. tostring(e) end

@@ -53,6 +53,12 @@ powershell -File mod\tools\build-alpha.ps1 -Version 0.1.0-alphaNN
 ```
 Lints, builds native, assembles `local/release/PacificDriveCoop-<version>.zip`, saves symbols to `local/release/symbols/<version>/`. Requires the CHANGELOG entry for that version to already exist.
 
+### Measure frame costs
+Run `powershell -File mod\tools\perf-test.ps1 -QuietSec 40 -Rounds 5 -Seed 5` with the suite stopped.
+Check that both sides reached the same zone with both cars and puppets before comparing runs.
+In `local/instances/perf/<time>/perf.log`, compare the quiet and burst windows separately.
+The final field of each F record contains nested costs. Adding them to the module totals double-counts work.
+
 ### Run the quick test suite (run after every change)
 ```powershell
 powershell -File mod\tools\run-all-tests.ps1 -Quick
