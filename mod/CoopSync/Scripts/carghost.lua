@@ -56,17 +56,20 @@ end
 local function midParams(m)
     local p = {}
     pcall(function()
-        for k = 1, #m.ScalarParameterValues do
-            local x = m.ScalarParameterValues[k]
+        local scalars = m.ScalarParameterValues
+        for k = 1, #scalars do
+            local x = scalars[k]
             p[#p + 1] = string.format("s:%s=%.3f", pname(x.ParameterInfo), x.ParameterValue)
         end
-        for k = 1, #m.VectorParameterValues do
-            local x = m.VectorParameterValues[k]
+        local vectors = m.VectorParameterValues
+        for k = 1, #vectors do
+            local x = vectors[k]
             local v = x.ParameterValue
             p[#p + 1] = string.format("v:%s=%.3f,%.3f,%.3f,%.3f", pname(x.ParameterInfo), v.R, v.G, v.B, v.A)
         end
-        for k = 1, #m.TextureParameterValues do
-            local x = m.TextureParameterValues[k]
+        local textures = m.TextureParameterValues
+        for k = 1, #textures do
+            local x = textures[k]
             local tex = x.ParameterValue
             if tex and tex:IsValid() then
                 -- a run-time texture (a screen's render target) exists only in the owner's game: "-"
