@@ -14,7 +14,9 @@ foreach ($f in Get-ChildItem $Paths -Filter *.lua) {
     $files++
     $bytes = [IO.File]::ReadAllBytes($f.FullName)
     if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { "BOM   $($f.Name)"; $bad++ }
-    $listing = & $luac -p -l $f.FullName 2>&1
+    try { $listing = & $luac -p -l $f.FullName 2>&1 }
+    catch { "Cannot run luac for $($f.Name): $_"; exit 1 }
+    if (-not $listing) { "No luac listing for $($f.Name)"; exit 1 }
     if ($LASTEXITCODE) { "SYNTAX $($f.Name): $listing"; $bad++; continue }
     $seen = @{}
     foreach ($m in ($listing | Select-String '\[(\d+)\]\s+(GETTABUP|SETTABUP)\s.*_ENV "(\w+)"')) {
