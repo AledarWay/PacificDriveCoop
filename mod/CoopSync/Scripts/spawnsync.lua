@@ -423,8 +423,12 @@ M.dressing = dressing
 function M.export(path)
     local f = assert(io.open(path, "wb"))
     local n = 0
+    -- The next state pass must start with the same roots as this export.
+    -- A partial scan from a previous visit would delete the new baseline.
+    scan, derivedByPath, rootCache = nil, {}, {}
+    M.forgetRefs()
     Loot.beginPass()
-    local roots = M.collect()
+    local roots = M.roots(true)
     -- building spawners: the building class each one built (its frame on the spawner's spot)
     local spots = {}
     for _, a in ipairs(roots) do
@@ -495,7 +499,7 @@ end
 
 local classCache = {}
 local function findClass(path)
-    if classCache[path] ~= nil then return classCache[path] end
+    if classCache[path] == false then return false end -- only cache misses, never a class wrapper
     local c = SFO(path)
     if not c or not c:IsValid() then
         -- "/Game/X/BP_A.BP_A_C" -> try "/Game/X/BP_A.BP_A" and "/Game/X/BP_A"
@@ -507,8 +511,9 @@ local function findClass(path)
             if c and c:IsValid() then break end
         end
     end
-    classCache[path] = (c and c:IsValid()) and c or false
-    return classCache[path]
+    if usable(c) then return c end
+    classCache[path] = false
+    return false
 end
 
 -- Sliced work (owner's stalls: the guest's import of a big zone took 12 s in one frame, its cleanup 3-16 s): a job
@@ -617,6 +622,7 @@ function M.spawnEntry(e)
     local ok, a = pcall(function()
         -- 1 = AlwaysSpawn (ignore collisions)
         local act = GS:BeginDeferredActorSpawnFromClass(FindFirstOf("PlayerController"), cls, xf, 1, nil)
+        if not usable(act) then return nil end
         -- a building spawner builds the host's building, not one of its own choosing
         if variant then pcall(function() act.SpecificVariantOverride = variant end) end
         return GS:FinishSpawningActor(act, xf)

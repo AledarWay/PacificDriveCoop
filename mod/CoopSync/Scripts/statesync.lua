@@ -107,17 +107,35 @@ local DOORS -- world doors (below)
 -- the stream's lines go through the in-game network (link.lua) or the channel file of that name
 local function send(file, line)
     state.seq = state.seq + 1
-    if Link.send(file, state.seq .. "\t" .. line) then return end
+    local record = (state.visit or "") .. state.seq .. "\t" .. line
+    if Link.send(file, record) then return end
     local f = io.open(chan .. "/" .. file, "ab")
     if not f then err("cannot write " .. file) return end
-    f:write(state.seq .. "\t" .. line .. "\n")
+    f:write(record .. "\n")
     f:close()
+end
+
+-- Keep the sequence field numeric for older peers. New peers recognise the
+-- leading zero plus eight digits as the visit from host-spawnlist-N.tsv.
+local function unpackRecord(line)
+    local seq, body = line:match("^(%d+)\t(.*)$")
+    if not seq then return line end
+    if state.visit and #seq >= 10 and seq:sub(1, 1) == "0" and seq:sub(1, 9) ~= state.visit then
+        count("stale_visit")
+        return nil
+    end
+    return body
 end
 
 local function receive(file)
     local got = Link.recv(file)
     if got then
-        for i, line in ipairs(got) do got[i] = line:match("^%d+\t(.*)$") or line end
+        local n = 0
+        for i, line in ipairs(got) do
+            local body = unpackRecord(line)
+            if body then n = n + 1 got[n] = body end
+        end
+        for i = n + 1, #got do got[i] = nil end
         return got
     end
     local f = io.open(chan .. "/" .. file, "rb")
@@ -128,7 +146,7 @@ local function receive(file)
     local lines, consumed = {}, 0
     for line, nl in data:gmatch("([^\n]*)(\n)") do
         consumed = consumed + #line + 1
-        lines[#lines + 1] = line:match("^%d+\t(.*)$") or line
+        lines[#lines + 1] = unpackRecord(line)
     end
     state.readOff = state.readOff + consumed
     return lines
@@ -885,27 +903,24 @@ end
 
 -- Runtime actors from the host's zone save can already exist here under new names before their first S arrives.
 -- Adopt the nearest unmapped actor of the same class on the spot, as the import does, instead of spawning a duplicate.
-local evFrame = 0
-local adoptCache = { frame = -1, list = {} }
 local function adoptExisting(e)
     if e.kind ~= "R" or e.loot:sub(1, 2) == "W|" then return nil end
-    if adoptCache.frame ~= evFrame then
-        adoptCache = { frame = evFrame, list = {} }
-        for _, a in ipairs(Sync.collect()) do
-            local ap = Sync.ref(a)
-            if not reverse[ap] and not Sync.isDerived(Sync.clsName(a)) then
-                local c = Sync.clsName(a)
-                adoptCache.list[c] = adoptCache.list[c] or {}
-                table.insert(adoptCache.list[c], a)
-            end
-        end
-    end
+    local cls = (e.cls or ""):match("[^%.]+$")
+    if not cls or not Sync.matches(cls) or Sync.isDerived(cls) then return nil end
+    -- A single expensive S can exhaust the frame budget. Search only this class
+    -- and check root/pool eligibility only for unmapped neighbours, without
+    -- retaining wrappers across intervening spawns or destruction.
     local best, bestD
-    for _, a in ipairs(adoptCache.list[(e.cls or ""):match("[^%.]+$") or ""] or {}) do
-        if not reverse[Sync.ref(a)] then
-            local l = a:K2_GetActorLocation()
-            local d = math.sqrt((l.X - e.loc.X) ^ 2 + (l.Y - e.loc.Y) ^ 2 + (l.Z - e.loc.Z) ^ 2)
-            if d < 50 and (not bestD or d < bestD) then best, bestD = a, d end
+    for _, a in ipairs(FindAllOf(cls) or {}) do
+        if Sync.alive(a) and Sync.clsName(a) == cls then
+            local path = Sync.ref(a)
+            if path:find(":PersistentLevel%.") and not reverse[path] then
+                local l = a:K2_GetActorLocation()
+                local d = (l.X - e.loc.X)^2 + (l.Y - e.loc.Y)^2 + (l.Z - e.loc.Z)^2
+                if d < (bestD or 2500) and not Sync.inPool(a) and Sync.isRoot(a) then
+                    best, bestD = a, d
+                end
+            end
         end
     end
     if best then pcall(function() best:K2_SetActorLocationAndRotation(e.loc, e.rot, false, {}, true) end) end
@@ -1059,7 +1074,6 @@ local function clientApply(t)
         else
             local err2
             a, err2 = Sync.spawnEntry(e)
-            tS = os.clock()
             if a then count("ap_S_spawned") fresh = true applyLoot(a, e.loot) else count("ap_S_failed") err("spawn " .. tostring(err2)) end
         end
         -- (where an S's time goes: the adopt scan, the spawn, the loot; over 30 ms)
@@ -2279,7 +2293,7 @@ function FUEL.tick()
         FUEL.listAt = now
         FUEL.list = {}
         for _, cls in ipairs({ "BP_Spawn_GasBarrel_C", "BP_WorldItem_Fuelable_C" }) do
-            for _, a in ipairs(FindAllOf(cls) or {}) do if Sync.alive(a) then FUEL.list[#FUEL.list + 1] = a end end
+            for _, a in ipairs(FindAllOf(cls) or {}) do if Sync.alive(a) then FUEL.list[#FUEL.list + 1] = Sync.ref(a) end end
         end
     end
     if role ~= "host" then
@@ -2291,10 +2305,11 @@ function FUEL.tick()
     end
     local all = role == "host" and now - FUEL.sentAll > FUEL_ALL_S
     if all then FUEL.sentAll = now end
-    for _, a in ipairs(FUEL.list) do
-        local okF, v = pcall(fuelOf, a)
-        if Sync.alive(a) and okF then
-            local ref = Sync.ref(a)
+    for _, ref in ipairs(FUEL.list) do
+        local a = Sync.deref(ref)
+        local okF, v
+        if a and not Sync.inPool(a) then okF, v = pcall(fuelOf, a) end
+        if okF then
             local was = FUEL.last[ref]
             FUEL.last[ref] = v
             local changed = was and math.abs(v - was) > 0.005
@@ -3010,7 +3025,6 @@ local function coalesce()
 end
 local function clientFrame(deadline)
     local t0 = pstart()
-    evFrame = evFrame + 1
     local got = receive("host.events")
     local tR = (os.clock() - t0) * 1000
     if CoopSyncHitch then
@@ -3023,7 +3037,7 @@ local function clientFrame(deadline)
     local evEnd, tA = os.clock() + EVENTS_MS / 1000, os.clock()
     while evHead <= #evQueue do
         local line = evQueue[evHead]
-        evQueue[evHead] = nil
+        evQueue[evHead] = false -- keep #evQueue defined until compaction or reset
         evHead = evHead + 1
         local tE = os.clock()
         if CoopSyncHitch then CoopSyncHitch.crumb("state ev " .. line:sub(1, 60)) end
@@ -3035,9 +3049,12 @@ local function clientFrame(deadline)
         if os.clock() > evEnd then break end
     end
     if CoopSyncHitch then CoopSyncHitch.part(os.clock() - tA, "state/apply") end
-    adoptCache = { frame = -1, list = {} } -- event-frame objects are never kept for the next game tick
     local waiting = evHead <= #evQueue
-    if not waiting then evQueue, evHead = {}, 1 end
+    if not waiting then
+        evQueue, evHead = {}, 1
+    elseif evHead > 1024 and evHead > #evQueue / 2 then
+        evQueue, evHead = table.move(evQueue, evHead, #evQueue, 1, {}), 1
+    end
     pend("client_events", t0)
     if waiting then state.eventsWaiting = #evQueue - evHead + 1 return end
     state.eventsWaiting = 0
@@ -3127,6 +3144,23 @@ function M.start(syncModule, r, channelDir, hostListPath)
     CoopSyncPaint.pal, CoopSyncPaint.tintCls, CoopSyncPaint.sent, CoopSyncPaint.scanAt = {}, nil, nil, -1e9
     CoopSyncEvent.sentAt, CoopSyncEvent.map, CoopSyncEvent.done, CoopSyncEvent.ended = -1e9, {}, {}, {}
     Sync, Loot, role, chan = syncModule, syncModule.Loot, r, channelDir
+    local visit = tonumber((hostListPath or ""):match("host%-spawnlist%-(%d+)%.tsv$"))
+    state.visit = visit and string.format("0%08d", visit) or nil
+    M.generation = (M.generation or 0) + 1
+    local generation = M.generation
+    -- Modules survive travel, but scans, snapshots, pending pickups and the
+    -- reverse map all describe one import. Never finish an old pass here.
+    pass, dpass, prevPos, hostPos, reverse = nil, nil, {}, {}, {}
+    lastPassStart, lastDetectStart, nextPassAt, lastFull = -1e9, -1e9, -1e9, -1e9
+    beginPaths, trackGen, lootGen = {}, nil, nil
+    state.applied, state.pending, state.eventsWaiting = {}, {}, 0
+    if state.list ~= hostListPath or role == "host" then state.readOff = 0 end
+    state.list = hostListPath
+    pickArch, pickSent, dropAsked, detachArch, partCount = {}, {}, {}, {}, {}
+    invPrev, dropChecks, hostDropChecks = nil, {}, {}
+    dropMem.lost, dropMem.near, dropMem.carKinds = {}, {}, nil
+    SUB.of, SUB.recheck, SUB.dirty, SUB.at = {}, {}, true, -1e9
+    Loot.endPass()
     DOORS.last, DOORS.applied, DOORS.quiet, DOORS.cache, DOORS.sentAll, DOORS.scanAt = {}, {}, {}, nil, -1e9, -1e9
     KNOCK.done, KNOCK.pending, KNOCK.queue = {}, {}, {}
     FUEL.last, FUEL.list, FUEL.at, FUEL.listAt, FUEL.sentAll, FUEL.pend = {}, {}, -1e9, -1e9, -1e9, {}
@@ -3206,7 +3240,7 @@ function M.start(syncModule, r, channelDir, hostListPath)
         return ok, e
     end
     loop(1, function()
-        if M.stopped then return true end
+        if M.stopped or generation ~= M.generation then return true end
         state.ticks = (state.ticks or 0) + 1
         -- (every frame: Sync.worldAddr)
         if Sync.worldAddr() ~= startAddr then
