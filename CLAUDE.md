@@ -53,6 +53,13 @@ powershell -File mod\tools\build-alpha.ps1 -Version 0.1.0-alphaNN
 ```
 Lints, builds native, assembles `local/release/PacificDriveCoop-<version>.zip`, saves symbols to `local/release/symbols/<version>/`. Requires the CHANGELOG entry for that version to already exist.
 
+### Reproduce a transition failure
+Use `mod/tools/trace-on.ps1 -Dir local/instances/client/coopdev` and preserve both trace files.
+A scheduled test callback runs in CoopDev unless the command was sent in the session Lua state.
+For delayed gate placement use `mod/tools/cmds/exit-after.lua`. Pass coordinates as numbers.
+For a repeated junction compare the second import count, the host event backlog and the F lines in
+the client's hitches.log. The same world name can refer to a different visit.
+
 ### Measure frame costs
 Run `powershell -File mod\tools\perf-test.ps1 -QuietSec 40 -Rounds 5 -Seed 5` with the suite stopped.
 Check that both sides reached the same zone with both cars and puppets before comparing runs.

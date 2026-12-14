@@ -1,7 +1,17 @@
-# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-12)
+# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-14)
 
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
+
+## 2026-12-14 - alpha23 in progress, no release tag
+
+e0de911, d711391, b547c4f and fb7a525 cover delayed exit references, visit isolation,
+vehicle input, impact alignment, fuel and item checks. See NOTES for measurements.
+Quick 43/47 in local/dec14-final. Separate retries in local/dec14-retry passed anchor only.
+Next investigate why door 1 is absent on the guest car in cars, including when it first
+disappears. Check parking drift independently. Capture lid health and displacement around
+the recorded hit and compare the nextzone initial light sample with paired measurements.
+The earlier nextzone ProcessEvent crash remains unconfirmed. No eight-run stability claim.
 
 ## 2026-12-12 - alpha23 in progress, no release tag
 

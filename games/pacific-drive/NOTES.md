@@ -4837,3 +4837,65 @@ the client (pid 14116), then passed 30/30 on retry. collide repeated 8/9 (guest 
 revisit repeated 10/11, guest mod 31.9 ms/frame vs target <8, nested state/t_frame 24.79,
 state/client_events 24.76, state/apply 24.63. Investigate event composition and per-event cost next.
 The two client exits are not established as related. No crash-rate conclusion from these runs.
+
+## 2026-12-13 - visit isolation, loaded objects and driving tests
+
+The 2026-12-12 startflow dump (14116) and the next run (32964) ended in UE4SS FindProperty.
+Replacing the cached cover controller and widget alone did not prevent the second crash. A light
+trace caught the next failure at chan-f040427. CoopDev main.lua was running the scheduled command
+from the second driveOut at 04:05:44, after the load had already begun. The 700 ms callback closed
+over the old garage car. exit-after.lua now resolves a native weak reference and checks the active
+car. The 14:09:19 nextzone failure was different (ProcessEvent, last breadcrumb a radiation S).
+There is no proof that the underlying crash is the same. Avoid retaining spawn classes and fuel
+actors across frames. Guard deferred spawn completion and narrow adoption to live roots of the
+matching class. The earlier label included spawn time in adopt. That timer is now separate.
+
+The second visit to Wilderness_Forest_15 had a 1350-actor import with zero new spawns, then 6463
+queued events and expensive S events for wrecks. A host export collected fresh actors but left
+rootPaths, a partial scan and the previous pass in the persistent modules. Export now seeds the
+actual root cache and state.start discards the old partial passes, mappings and detection state.
+A generation check retires old callbacks even when the new module instance starts in the same world.
+The sequence field stays numeric. A zero followed by an eight-digit spawn-list visit precedes the
+counter on numbered sessions. Unnumbered peers and older records still parse. Filtering is symmetric
+for requests and events. local/check-visit.lua exercises partial file records, mixed visits and the
+expired-car callback. Guest revisit frame in local/dec13-b2 was 4.9 ms vs 26.6 before the reset.
+Different runs vary. Use repeated visits for comparisons, not a single quiet-zone FPS number.
+
+cars-test: step 8b drove 22 m into an obstacle. A full throttle sample on both the car and controller
+moved 10 cm with zero brake. Waking and shifting failed. Turning to clear ground moved 5287 cm
+(local/cars-rays.log). Keep the 300 cm requirement for each driver and start braking at 4.5 m for the
+first driver of the guest car. Leave the car in place through handback. In the shared-car drive test,
+0 of 1140 client samples carried braking. Reapply the bot's input before sampling. The new trace had
+231 brake records but the host still coasted. Its passenger's pedal stage cleared the brake. Applying
+the received brake to the controller stopped the car at speed 0 in local/dec13-targeted.
+
+The 9 m braking point still left only 183 cm before the obstruction in dec13-c. With 4.5 m
+both drivers passed in dec13-d. This changes the setup only. The parking assertion in that
+run found door 1 open despite both commands. In nextzone the light comparison failed even
+though the paired samples were close. Keep those assertions intact.
+
+On a zone transition use the hook context for the overlap check. Only that specific gate
+may be inactive or within one car length. A separate inactive entrance can be right by a
+guest who stayed behind. When context is missing require an active exit and exact overlap.
+The trunk check now remembers head contact for 180 ms on the same lid through the 15 degree
+bounce filter. The easing goal disappears while settled, so keep sampling open lids there too.
+BI carries optional separation at impact. Closing the residual gap on the other simulation
+lets the game apply collision damage. Check actual damage on both machines in collide.
+
+The ES tank snapshot sometimes replaced a local transfer before the EY poll. Record signed
+amounts at transfer time and advance the sample baseline. The canister fixture makes room
+on a full inventory retry. The drop probe now strips W| before reading the archetype and
+resets scratch values on every probe. Both sides measured 14/35 and 5 red6, then 35/35
+on a separate intact part. Previously two missing values could pass the intact comparison.
+
+## 2026-12-14 - alpha23 verification
+
+dec13-final Quick 45/47. The guest collision trace went from 593 to 559 cm where the host
+had reached 537. Apply the first aligned pose relative to the current car before projecting
+shared speed. Direct controller braking stopped the test driver after 7.1 m instead of 21 m.
+dec14-pair passed collide 9/9 and cars 39/39. dec14-final Quick 43/47 on the same code.
+Revisit guest 5.1 ms, collide and handback movement passed. dec14-retry anchor 14/14,
+runover 7/8 (lid_hits=1 but failed the outcome check), nextzone 22/23 (light), cars 36/39
+(parking position, 148 cm drift in 4 s, door 1 missing again). The full run also missed
+the puppet reaction and recorded no lid hit. These are open. Check the original logs
+before attributing any missing door to an interaction or damage. Lua lint 237 files OK.

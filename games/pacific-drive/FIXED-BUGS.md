@@ -17,6 +17,19 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-14 - stale junction events, lost braking and refuelling
+
+- Revisit spent 31.9 ms per guest frame rebuilding objects from an earlier visit. Reset scans
+  and roots, bind callbacks to a generation and filter numbered events by visit. d711391,
+  revisit 11/11, guest 5.1 ms in the last Quick run.
+- A passenger input stage cleared the remote brake after delivery. Write the received value
+  to the controller as well. A tank snapshot could overwrite a transfer before polling.
+  Record the delta when moving fuel. b547c4f, drive 24/24 and gascap 5/5.
+- Delayed exit commands retained a car across travel. Resolve the weak reference again and
+  compare with the current car. e0de911, startflow. The separate ProcessEvent dump remains open.
+- The drop probe compared absent samples because the world item prefix hid the archetype.
+  Strip the prefix and require positive maximum health. fb7a525, drop-state 5/5.
+
 ## 2026-12-12 - guest cancelled a covered exit or followed while staying behind
 
 Symptom:   a waiting guest went back to playing in the previous zone after four seconds.

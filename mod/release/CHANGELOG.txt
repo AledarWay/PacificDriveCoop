@@ -6,6 +6,14 @@ Newest first. The installed mod's version is in files\VERSION.txt of the zip.
 
 0.1.0-alpha23 (being prepared)
 ------------------------------
+Driving and zone sync:
+- Returning to a junction starts with a fresh list of objects. Updates from an earlier visit no longer
+  make the guest rebuild wrecks during the drive.
+- Braking from the guest seat in shared-car mode reaches the host's vehicle controller.
+- Refuelling the other car records the amount transferred before the next tank update arrives.
+- Cars now share the distance at impact to help both games register contact. A closing trunk lid
+  also checks for contact just before its closing motion was confirmed.
+
 Zone exits:
 - When the guest drives into an exit first, the loading screen stays up while the host chooses a junction.
   The guest can still stay behind when only the host drives through the gate.

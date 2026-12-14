@@ -54,7 +54,8 @@ What works now, all tested in-game:
 - Hazards and anomalies are in sync: saw blades, geysers, the anomalies that chase a player, storms, radiation
   and the zone's other events.
 - Things that break (shrubs, young trees, barrels, cones, signs) break for both players. A fuel barrel holds the
-  same amount for both.
+  same amount for both. You can refuel the other player's car. Dropped car parts keep their
+  remaining health when the other player sees them on the ground.
 - Exit portals are the same for both players. The exit one player picks on the ARC opens for both, and the closing
   storm starts for both.
 - Map and story progress count for the host. The loot each player brings home is their own.
