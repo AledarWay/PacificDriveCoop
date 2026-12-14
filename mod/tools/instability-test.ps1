@@ -32,7 +32,7 @@ function DriveInto($dir, [string]$gate) {
         "local ex for _, e in ipairs(FindAllOf('BP_LevelTransition_EnterExit_C') or {}) do if e:IsValid() and $pick then ex = e end end " +
         "if not ex then return 'no such exit' end " +
         "local c = ex.Collision_Exit:K2_GetComponentLocation() local r = ex:K2_GetActorRotation() " +
-        "Dev.after(1500, function() car:K2_SetActorLocationAndRotation({ X = c.X, Y = c.Y, Z = c.Z + 100 }, { Pitch = 0, Yaw = r.Yaw, Roll = 0 }, false, {}, true) end) " +
+        "dofile('C:/PacificDriveCoop/mod/tools/cmds/exit-after.lua')(1500, car, c.X, c.Y, c.Z + 100, r.Yaw) " +
         "return 'into ' .. ex:GetFName():ToString() .. ' (exit=' .. tostring(ex.ExitActive) .. ')'")
 }
 $script:pass = 0; $script:fail = 0

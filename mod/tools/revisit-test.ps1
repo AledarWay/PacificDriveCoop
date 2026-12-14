@@ -27,7 +27,7 @@ $driveOut = "local pc = FindFirstOf('PlayerController') local p = pc.Pawn local 
     "local ex for _, e in ipairs(FindAllOf('BP_LevelTransition_EnterExit_C') or {}) do if e:IsValid() and e.IsGarageExit then ex = e end end " +
     "local c = ex.Collision_Exit:K2_GetComponentLocation() " +
     "car:K2_SetActorLocationAndRotation({ X = c.X - 300, Y = c.Y + 2500, Z = c.Z - 150 }, { Pitch = 0, Yaw = -80, Roll = 0 }, false, {}, true) " +
-    "Dev.after(700, function() car:K2_SetActorLocationAndRotation({ X = c.X, Y = c.Y, Z = c.Z - 150 }, { Pitch = 0, Yaw = -80, Roll = 0 }, false, {}, true) end) " +
+    "dofile('C:/PacificDriveCoop/mod/tools/cmds/exit-after.lua')(700, car, c.X, c.Y, c.Z - 150, -80) " +
     "return string.format('drove to the exit (active=%s)', tostring(ex.ExitActive))"
 function Gate($chan) { $g = (Status $chan).gate; if ($g) { $p = $g -split '/'; @{ closed = [int]$p[0]; opened = [int]$p[1]; taken = [int]$p[2] } } else { @{ closed = 0; opened = 0; taken = 0 } } }
 $script:pass = 0; $script:fail = 0

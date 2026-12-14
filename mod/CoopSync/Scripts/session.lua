@@ -650,11 +650,17 @@ local function carInExit(ex, car, margin)
     return inside
 end
 -- the car in an exit volume of the zone's open exit gates
-local function carInZoneExit(transition)
+local function carInZoneExit(context)
     local car = Players.ownCarActor()
+    if context then
+        local ok, gate = pcall(function() return context:get() end)
+        if ok and gate and gate:IsValid() then
+            return not gate.IsGarageExit and carInExit(gate, car, 500)
+        end
+    end
     for _, e in ipairs(FindAllOf("BP_LevelTransition_EnterExit_C") or {}) do
-        local okE, isExit = pcall(function() return e:IsValid() and (transition or e.ExitActive) and not e.IsGarageExit end)
-        if okE and isExit and carInExit(e, car, transition and 500 or 0) then return true end
+        local okE, isExit = pcall(function() return e:IsValid() and e.ExitActive and not e.IsGarageExit end)
+        if okE and isExit and carInExit(e, car) then return true end
     end
     return false
 end
@@ -679,7 +685,7 @@ local function closeMap(why)
         pcall(Hitch.note, "timeline map closed (" .. tostring(why) .. ")")
     end
 end
-local function onGuestExit(fromGame)
+local function onGuestExit(fromGame, context)
     if S.role ~= "client" then return end
     local g = gameState()
     -- a zone's exit gate (owner's alpha 20 test: the guest picked a junction of its own and the two split): the guest
@@ -688,7 +694,7 @@ local function onGuestExit(fromGame)
         if not S.followPending and S.state == "playing" then
             -- The host twin can fire DoLevelTransition while the guest stays behind. The gate
             -- may already be inactive when the hook runs. Allow one car length for the overlap.
-            if not carInZoneExit(true) then
+            if not carInZoneExit(context) then
                 pcall(Hitch.note, "timeline ignored exit away from guest car")
                 return
             end
@@ -728,9 +734,9 @@ local function hookFire(where)
     M.mapHookPos[where] = (M.mapHookPos[where] or 0) + 1
     return S.role == "client"
 end
-local function onExitHook(where)
+local function onExitHook(where, context)
     if not hookFire(where) then return end
-    pcall(onGuestExit, true)
+    pcall(onGuestExit, true, context)
 end
 local function onMapOpen(where)
     if not hookFire(where) then return end
@@ -755,7 +761,7 @@ local function hookExits()
     if not (any and any:IsValid()) then return end
     S.exitHooked = true
     local cls = any:GetClass():GetFullName():gsub("^%S+ ", "")
-    pcall(Hook, cls .. ":DoLevelTransition", function() onExitHook("first") end, function() onExitHook("second") end)
+    pcall(Hook, cls .. ":DoLevelTransition", function(ctx) onExitHook("first", ctx) end, function(ctx) onExitHook("second", ctx) end)
     local pm = FindFirstOf("BP_ProgressionManager_C")
     local pmCls = pm and pm:GetClass():GetFullName():gsub("^%S+ ", "")
     if pmCls and isFunction(pmCls .. ":Open Map UI") then
@@ -1183,38 +1189,48 @@ local function coverPause(gstate)
     end
     return false
 end
-local function coverPC()
-    local pc = S.coverPC
-    if not (pc and pc:IsValid()) then pc = FindFirstOf("PlayerController") S.coverPC = pc end
-    return pc
+-- A world load can collect both controller and widget between two cover frames.
+-- Only resolve the controller when changing the overlay. Never keep its wrapper.
+local function coverWidget()
+    if not S.coverW then return nil end
+    if type(S.coverW) == "number" then return CoopNative_Get(S.coverW) end
+    if S.coverWorld == Sync.worldAddr() then return SFO(S.coverW) end
 end
 local function coverFrame()
     local want = S.cover
     if want == S.coverShown and not want then return end
     local ok = pcall(function()
-        local pc = coverPC()
+        local w = coverWidget()
         if want then
-            local w = S.coverW
             local shown = false
             pcall(function() shown = w and w:IsValid() and w:IsInViewport() end)
             if not shown then
+                local pc = FindFirstOf("PlayerController")
+                if not Sync.alive(pc) then return end
                 -- (a new world drops the viewport's widgets: added again; the camera fade under it as before, the
                 -- screen dark even if the widget cannot be made)
-                local okW = pcall(function()
-                    local c = StaticFindObject(LOAD_SCREEN)
-                    if not (c and c:IsValid()) then LoadAsset((LOAD_SCREEN:gsub("%.[^.]+$", ""))) c = StaticFindObject(LOAD_SCREEN) end
+                local okW, added = pcall(function()
+                    local c = SFO(LOAD_SCREEN)
+                    if not (c and c:IsValid()) then LoadAsset((LOAD_SCREEN:gsub("%.[^.]+$", ""))) c = SFO(LOAD_SCREEN) end
+                    if not Sync.alive(c) then return false end
                     local WBL = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
                     w = WBL:Create(pc, c, pc)
+                    if not Sync.alive(w) then return false end
                     w:AddToViewport(10000)
-                    S.coverW = w
+                    local path = Sync.ref(w)
+                    S.coverWorld = Sync.worldAddr()
+                    S.coverW = CoopNative_RefPath and CoopNative_RefPath(path) or path
+                    return true
                 end)
-                M.coverScreens = (M.coverScreens or 0) + (okW and 1 or 0)
+                M.coverScreens = (M.coverScreens or 0) + (okW and added and 1 or 0)
                 pcall(function() pc.PlayerCameraManager:SetManualCameraFade(1.0, { R = 0, G = 0, B = 0, A = 1 }, false) end)
                 pcall(function() pc:SetIgnoreMoveInput(true) pc:SetIgnoreLookInput(true) end)
             end
         else
-            pcall(function() if S.coverW and S.coverW:IsValid() then S.coverW:RemoveFromParent() end end)
-            S.coverW = nil
+            if w and Sync.alive(w) then pcall(function() w:RemoveFromParent() end) end
+            S.coverW, S.coverWorld = nil, nil
+            local pc = FindFirstOf("PlayerController")
+            if not Sync.alive(pc) then return end
             pcall(function() pc.PlayerCameraManager:StopCameraFade() end)
             pcall(function() pc:ResetIgnoreInputFlags() end)
         end
@@ -1278,8 +1294,7 @@ local function tick()
     -- unseen): the same work in fewer frames (owner, 2026-11-09: 4.5 s of import spread over 14 s)
     pcall(function() Sync.sliceMs = S.cover and LOAD_SLICE_MS or nil end)
     if S.role == "client" or S.coverPaused then pcall(part, "coverPause", coverPauseTick, gstate) end
-    -- (the controller looked up again every tick: a level load leaves the old one valid-looking for a while)
-    if S.cover then M.covered, S.coverPC = (M.covered or 0) + 1, FindFirstOf("PlayerController") end
+    if S.cover then M.covered = (M.covered or 0) + 1 end
     pcall(part, "car", carWatch, gstate)
     -- the co-op checklist in the garage (checklist.lua)
     if CoopSyncChecklist then pcall(CoopSyncChecklist.tick) end
