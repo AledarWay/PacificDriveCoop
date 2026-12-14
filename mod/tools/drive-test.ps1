@@ -77,7 +77,10 @@ Check "host's car really drove on the client's input (>= 500 units)" ($moved -ge
 # so the client brakes it, which also checks the brake pedal's relay)
 # (held through the checks: the test road runs downhill, 1300 units down - a 4 s brake left it rolling at 214)
 "  client brakes: " + (Send $cd "return CoopPlayers.botInput(9, 0, 0, 1.0)")
-Start-Sleep 8
+Start-Sleep 2
+$braking = Wheel $hd
+Check "host receives the client's brake pedal" ([double]$braking.received_brake -gt 0.9) $braking.raw
+Start-Sleep 6
 $hw = Wheel $hd; $cw = Wheel $cd
 $err = Dist $hw.car $cw.car
 Check "client's car copy matches the host's car (<= 30 units)" ($err -le 30) "host car $($hw.car), client copy $($cw.car), error $err"

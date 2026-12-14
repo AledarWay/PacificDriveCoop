@@ -299,7 +299,10 @@ function M.bumpTick(twin, vel)
         M.stats.strikeMax = closing
         M.stats.lastBump = string.format("sent %.0f>%.0f", closing, math.abs(vc))
     end
-    return nx, ny, vc
+    -- The solver has already moved the vehicles apart when we first see
+    -- the impulse. Estimate the contact distance before that rebound.
+    local rebound = math.max(0, v.X * nx + v.Y * ny - twinN)
+    return nx, ny, vc, d - math.min(25, rebound * dt)
 end
 -- the other side saw a hit (BI): (nx, ny) - from this side's car to the other's - and the shared speed along it.
 -- Returns the twin's path (for the kick) unless this side has handled that hit already.
@@ -940,23 +943,28 @@ function M.watchState(twin)
             e.state[slot] = seen
         end
     end
-    -- (fuel siphoned here from the twin's tanks - gascap.lua: downwards, so not seen above)
-    for _, x in ipairs(e.siphoned or {}) do out[#out + 1] = x end
-    e.siphoned = nil
+    -- A transfer was measured in the gas cap hook, before the next owner
+    -- snapshot could overwrite it. Send only the net change per tank.
+    for slot, delta in pairs(e.fuelTransfers or {}) do
+        if math.abs(delta) > 0.0001 then out[#out + 1] = { slot = slot, kind = "f", delta = delta } end
+    end
+    e.fuelTransfers = nil
     M.stateStats.local_ = M.stateStats.local_ + #out
     return out
 end
--- fuel taken out of one of the twin's tanks by the local player (the other's car's gas cap): to the owner with the
--- next EY lines (the tank's component: the twin's part's BP_FuelableComponent_C)
-function M.noteSiphon(twin, comp, amount)
+-- Capture both directions. Advance the observed value so watchState cannot
+-- also report a fill as a second repair delta.
+function M.noteFuel(twin, comp, amount)
     local e = twin and equipOf[twin:GetAddress()]
     local cont = e and Sync.deref(e.cont)
-    if not (cont and comp and amount and amount > 0) then return false end
+    if not (cont and comp and amount and amount ~= 0) then return false end
     for slot, cur in pairs(stateOf(cont)) do
         local f = cur.comps.f
         if f and f:GetAddress() == comp:GetAddress() then
-            e.siphoned = e.siphoned or {}
-            table.insert(e.siphoned, { slot = slot, kind = "f", delta = -amount })
+            e.fuelTransfers = e.fuelTransfers or {}
+            e.fuelTransfers[slot] = (e.fuelTransfers[slot] or 0) + amount
+            e.statePending = e.statePending or {}
+            e.statePending[slot] = os.clock()
             if e.state and e.state[slot] then e.state[slot].f = cur.v.f end
             return true
         end
@@ -1935,7 +1943,12 @@ function M.doorClosing(twin, n)
     local c = poseCache[twin:GetAddress()]
     local name = "D" .. n .. ".MainMesh"
     local g = c and c.doorGoal and c.doorGoal[name]
-    local comp = g and c[name] and Sync.deref(c[name])
+    local comp = c and c[name] and Sync.deref(c[name])
+    -- A settled lid has no easing goal. Keep sampling its last open pose.
+    if not g then
+        if c and c.openMax and (c.openMax[name] or 0) > 15 then return nil, nil, comp end
+        return nil
+    end
     if not comp then return nil end
     local rel = KML:ComposeTransforms(comp:K2_GetComponentToWorld(), KML:InvertTransform(twin:GetTransform()))
     local r = KML:Quat_Rotator(rel.Rotation)
@@ -1952,6 +1965,9 @@ function M.doorClosing(twin, n)
     c.openMax = c.openMax or {}
     c.openMax[name] = cur < 5 and cur or math.max(c.openMax[name] or 0, cur)
     if goal < cur - 2 and cur < c.openMax[name] - 15 then return comp, string.format("cur=%.0f_goal=%.0f_max=%.0f", cur, goal, c.openMax[name]) end
+    -- Expose the open pose too, so the first closing sample can account for
+    -- contact between two network poses. Only a confirmed close causes a hit.
+    if cur > 15 then return nil, nil, comp end
     return nil
 end
 -- Every frame: the twin's doors a share of the way toward their newest pose (car-relative), dt the frame's time

@@ -92,6 +92,7 @@ function G.onGive(ctx, amount, filled, full)
             fc["Give Fuel"](fc, left, o1, o2)
             local n = tonumber(o1["Amount Filled"]) or 0
             got, left = got + n, left - n
+            if n > 0 and G.noteFuel then G.noteFuel(c.CarActor, fc, n) end
             if o2.Full ~= true then isFull = false end
         end
         filled:set(got) full:set(isFull and left > 0.0001)
@@ -114,8 +115,7 @@ function G.onTake(ctx, amount, emptied, empty)
             fc["Take Fuel"](fc, left, o1, o2)
             local n = tonumber(o1["Amount Emptied"]) or 0
             got, left = got + n, left - n
-            -- (downwards: the twin's part state sends only what goes up - told here, for the owner's tank)
-            if n > 0 and G.noteSiphon then G.noteSiphon(c.CarActor, fc, n) end
+            if n > 0 and G.noteFuel then G.noteFuel(c.CarActor, fc, -n) end
             if o2.Empty ~= true then isEmpty = false end
         end
         emptied:set(got) empty:set(isEmpty and left > 0.0001)
@@ -125,8 +125,8 @@ function G.onTake(ctx, amount, emptied, empty)
 end
 
 -- isTwin(car) -> true for the other's twin; the hooks once per Lua state (they call G.on*: a reloaded module replaces those)
-function M.start(isTwin, noteSiphon)
-    G.isTwin, G.noteSiphon = isTwin, noteSiphon -- (in G: a module loaded again for its info keeps them)
+function M.start(isTwin, noteFuel)
+    G.isTwin, G.noteFuel = isTwin, noteFuel -- (in G: a module loaded again for its info keeps them)
     if G.hooked then return "gascap hooked before" end
     local Hooks = CoopSyncHook or dofile((debug.getinfo(1, "S").source:match("^@(.*[/\\])") or "./") .. "hooks.lua").hook
     G.hooked = true

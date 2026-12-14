@@ -1866,9 +1866,9 @@ end
 -- sets the shared speed on its car too (twincar bumpGot). Either way this side's twin of the other car moves on at
 -- that speed at once (TD.kick).
 function TD.bump(twin, vel)
-    local ok, nx, ny, vc = pcall(Twin.bumpTick, twin, vel)
+    local ok, nx, ny, vc, separation = pcall(Twin.bumpTick, twin, vel)
     if ok and nx then
-        append(outFile, string.format("BI\t%d\t%.4f\t%.4f\t%.0f", M.nowMs(), nx, ny, vc))
+        append(outFile, string.format("BI\t%d\t%.4f\t%.4f\t%.0f\t%.0f", M.nowMs(), nx, ny, vc, separation))
         st.bumpSent = (st.bumpSent or 0) + 1
         TD.kickTwin(twin, nx, ny, vc)
     end
@@ -1889,9 +1889,27 @@ function TD.clearOwnCar(twin)
         if CoopSyncHitch then pcall(CoopSyncHitch.note, "own car out of the host's twin: " .. r) end
     elseif not ok then err("clear own car: " .. tostring(r)) end
 end
-function TD.kickTwin(twin, nx, ny, vc)
+function TD.kickTwin(twin, nx, ny, vc, separation)
     local l = twin:K2_GetActorLocation()
-    TD.kick = { at = M.nowMs(), path = Sync.ref(twin), x = l.X, y = l.Y, nx = nx, ny = ny, v = vc }
+    local aligned, px, py = false
+    -- On receipt the interpolated striker can still be short of contact.
+    -- Starting both cars at shared speed there preserves the gap for 500 ms
+    -- and the local physics engine never sees a hit. Close only a small
+    -- longitudinal gap, leaving lateral motion and damage to the game.
+    if separation and separation >= 200 and separation <= 900 then
+        local own = Twin.ownCar()
+        if own then
+            local p = own:K2_GetActorLocation()
+            local dx, dy = l.X - p.X, l.Y - p.Y
+            local gap = dx * nx + dy * ny - separation
+            if gap > 0 and gap <= 120 and math.abs(dx * ny - dy * nx) < 100 and math.abs(l.Z - p.Z) < 150 then
+                l = { X = l.X - nx * gap, Y = l.Y - ny * gap }
+                aligned, px, py = true, p.X, p.Y
+                st.bumpAligned = (st.bumpAligned or 0) + 1
+            end
+        end
+    end
+    TD.kick = { aligned = aligned, px = px, py = py, at = M.nowMs(), path = Sync.ref(twin), x = l.X, y = l.Y, nx = nx, ny = ny, v = vc }
 end
 -- The twin of the other car after a hit: along the line between the cars it moves at the shared speed (TD.kick,
 -- ~0.5 s) - the stream still had it where it was (the car hit: it shows that car pushed a round trip later) or ahead
@@ -1903,6 +1921,20 @@ function TD.kicked(actor, goal)
     local age = M.nowMs() - k.at
     if age > TD.KICK_MS then TD.kick = nil return goal end
     if Sync.ref(actor) ~= k.path then return goal end
+    -- First apply the contact pose. Extrapolating before the first physics
+    -- step can add a full frame of separation (33 cm at 8.3 m/s).
+    if k.aligned then
+        k.aligned = false
+        local own = Twin.ownCar()
+        if own then
+            local p = own:K2_GetActorLocation()
+            local drift = (p.X - k.px) * k.nx + (p.Y - k.py) * k.ny
+            if math.abs(drift) < 120 then
+                k.x, k.y = k.x + drift * k.nx, k.y + drift * k.ny
+                k.at, age = M.nowMs(), 0
+            end
+        end
+    end
     local s = age / 1000
     local kx, ky = k.x + k.nx * k.v * s, k.y + k.ny * k.v * s
     local off = (kx - goal.X) * k.nx + (ky - goal.Y) * k.ny
@@ -2986,14 +3018,30 @@ function TD.LID.check()
     if now - L.last < L.COOL_MS then return end
     for _, car in ipairs({ localCar(), Sync.deref(otherCarPath) }) do
         if car and car:IsValid() and Twin.isTwin(car) then
-            local lid, how = Twin.doorClosing(car, 5)
+            local closing, how, open = Twin.doorClosing(car, 5)
+            local lid = closing or open
             if lid then
                 local o, e = {}, {}
                 local okB = pcall(function() L.KSL = L.KSL or SFO("/Script/Engine.Default__KismetSystemLibrary") L.KSL:GetComponentBounds(lid, o, e, {}) end)
                 local head = pawn:K2_GetActorLocation()
                 head = { X = head.X, Y = head.Y, Z = head.Z + 60 }
+                local dx0, dy0, dz0 = head.X - (o.X or 0), head.Y - (o.Y or 0), head.Z - (o.Z or 0)
+                local inside = okB and o.X and e.X and math.abs(dx0) < e.X + L.PAD
+                    and math.abs(dy0) < e.Y + L.PAD and math.abs(dz0) < e.Z + L.PAD
+                -- The 15-degree bounce filter can skip the pose touching the
+                -- head. Carry that contact for at most 180 ms on this lid.
+                if open then
+                    if inside and math.abs(dz0) <= e.Z then
+                        L.contact = { at = now, path = Sync.ref(lid), x = head.X, y = head.Y, z = head.Z }
+                    end
+                    return
+                end
+                local prev = L.contact
+                L.contact = nil
+                local recent = prev and now - prev.at >= 0 and now - prev.at <= 180 and Sync.ref(lid) == prev.path
+                    and (head.X - prev.x)^2 + (head.Y - prev.y)^2 + (head.Z - prev.z)^2 < L.PAD^2
                 if okB and o.X then L.near = string.format("d=%.0f,%.0f,%.0f_e=%.0f,%.0f,%.0f_%s_%s", head.X - o.X, head.Y - o.Y, head.Z - o.Z, e.X, e.Y, e.Z, car == localCar() and "own" or "other", tostring(how)) end
-                if okB and o.X and e.X and math.abs(head.X - o.X) < e.X + L.PAD and math.abs(head.Y - o.Y) < e.Y + L.PAD and math.abs(head.Z - o.Z) < e.Z + L.PAD then
+                if inside or recent then
                     L.last = now
                     local c = car:K2_GetActorLocation()
                     local dx, dy = head.X - c.X, head.Y - c.Y
@@ -4168,7 +4216,7 @@ local function applyTick()
             local ok, twinPath = pcall(Twin.bumpGot, nx, ny, vc)
             st.bumpGot = (st.bumpGot or 0) + (ok and 1 or 0)
             local tw = ok and twinPath and Sync.deref(twinPath)
-            if tw then TD.kickTwin(tw, nx, ny, vc) end
+            if tw then TD.kickTwin(tw, nx, ny, vc, tonumber(t[6])) end
         elseif t[1] == "CS" then
             -- the other player's car storages (filled into its twin here by storeTick)
             local f = {}
@@ -4517,8 +4565,20 @@ end
 -- inside, the input goes straight into the vehicle controller (as the bots drive), the parking brake released while the
 -- throttle is pressed (once a second at most).
 function TD.releaseBrake(car, v)
-    -- (own-car mode only - the guest's G lines come: in the frozen guest mode the car's own path drives it, drive-test)
-    if role == "host" and not lastOtherRecv then return end
+    -- In a shared car the passenger's local pedal pipeline clears the brake
+    -- after writeInput. Deliver it directly to the controller, including
+    -- the release, without changing the engine or the parking brake.
+    if role == "host" and not lastOtherRecv then
+        local brake = v[2] or 0
+        if brake > 0 or TD.sharedBraking then
+            local vc = car:GetComponentByClass(SFO("/Script/IWCarPhysics.VehicleControllerComponent"))
+            if Sync.alive(vc) then
+                vc.BrakeInput = brake
+                TD.sharedBraking = brake > 0
+            end
+        end
+        return
+    end
     local pawn = localPawn()
     local par = pawn and Sync.parentOf(pawn)
     if par and par:GetAddress() == car:GetAddress() then return end -- (the owner inside: the car's own path)
@@ -4543,6 +4603,7 @@ function TD.releaseBrake(car, v)
     pcall(function() vc:SetParkingBrakeActive(false) vc:Wake() end)
     st.brakeReleased = (st.brakeReleased or 0) + 1
 end
+local act -- test bot input for the current car, also consumed by ensureActLoop
 local function wheelFrame()
     if garage then
         if TD.ownSeat and TD.ownSeat.seated then
@@ -4617,6 +4678,11 @@ local function wheelFrame()
             local pawn = localPawn()
             if now - lastInputSend >= INPUT_SEND_MS and pawn and Sync.parentOf(pawn) then
                 lastInputSend = now
+                -- The car BP can clear the test driver's brake between the
+                -- input callback and the send tick. Reapply just before the
+                -- normal read, leaving human input and the host path intact.
+                if act and act.kind == "input" and now <= act.untilMs and act.path == Sync.ref(car)
+                    and not (TD.ownSeat and TD.ownSeat.seated) then writeInput(car, act.v) end
                 -- in the host's ghost (own-car mode) the car input comes from the character's input events
                 local v = (inGhost and inGhost.tag == "H") and ghostInput(target.car) or readInput(car)
                 append(outFile, string.format("I\t%d\t%.3f\t%.3f\t%.3f\t%.3f", now, v[1], v[2], v[3], v[4]))
@@ -4640,9 +4706,10 @@ function M.wheelInfo()
     local car = localCar()
     if not car then return "car=none" end
     local v, l, vel = readInput(car), car:K2_GetActorLocation(), car:GetVelocity()
-    return string.format("driver=%s my_seat=%d input=%.2f,%.2f,%.2f,%.2f car=%.1f,%.1f,%.1f speed=%.0f changes=%d in_sent=%d in_recv=%d in_applied=%d in_stale=%d",
+    local brake = wheelIn and M.nowMs() - wheelIn.recvMs <= INPUT_STALE_MS and wheelIn.v[2] or 0
+    return string.format("driver=%s my_seat=%d input=%.2f,%.2f,%.2f,%.2f car=%.1f,%.1f,%.1f speed=%.0f changes=%d in_sent=%d in_recv=%d in_applied=%d in_stale=%d received_brake=%.2f",
         tostring(driverRole()), mySeat() or 0, v[1], v[2], v[3], v[4], l.X, l.Y, l.Z, math.sqrt(vel.X * vel.X + vel.Y * vel.Y),
-        st.driverChanges or 0, st.inSent or 0, st.inRecv or 0, st.inApplied or 0, st.inStale or 0)
+        st.driverChanges or 0, st.inSent or 0, st.inRecv or 0, st.inApplied or 0, st.inStale or 0, brake)
 end
 
 -- The client's own (real) car in own-car mode, the local car otherwise.
@@ -4798,6 +4865,7 @@ end
 
 -- opts.ownCar (client): own-car mode - the client keeps driving its own car, the host's car is a copy.
 function M.start(syncModule, r, channelDir, opts)
+    act, TD.sharedBraking = nil, nil
     if CoopSyncHitch then CoopSyncHitch.crumbsFor(30) end
     Sync, role, chan = syncModule, r, channelDir
     ownCar = (opts and opts.ownCar) == true
@@ -4832,7 +4900,7 @@ function M.start(syncModule, r, channelDir, opts)
     TD.tuning = dofile(Sync.DIR .. "tuning.lua")
     -- (the other's car's gas cap: its own tanks, siphoned and filled - gascap.lua)
     TD.gascap = dofile(Sync.DIR .. "gascap.lua")
-    pcall(TD.gascap.start, function(car) return Twin.isTwin(car) end, function(...) return Twin.noteSiphon(...) end)
+    pcall(TD.gascap.start, function(car) return Twin.isTwin(car) end, function(...) return Twin.noteFuel(...) end)
     Native.ownCar = function() return Twin.ownCar() end
     -- a car's door flags from its doors (the own car: open = the door simulates; the other's: posed open by its owner)
     Native.stayParked = function(dn, o, fn)
@@ -5074,7 +5142,6 @@ function M.botDone() return bot == nil or bot.i >= bot.steps end
 
 -- Realistic test bots: drive with the car's own physics (vehicle controller throttle), leave the car with
 -- the character's "Exit Car", walk with AddMovementInput (character movement like a player).
-local act -- { kind, untilMs, path }
 local function vehicleController(car)
     for _, c in ipairs(FindAllOf("VehicleControllerComponent") or {}) do
         if Sync.alive(c) and c:GetOuter():IsValid() and c:GetOuter():GetFullName() == car:GetFullName() then return c end

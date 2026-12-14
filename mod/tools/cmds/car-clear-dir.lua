@@ -16,8 +16,18 @@ for i = 0, 15 do
     local yaw = i * 22.5
     local dx, dy = math.cos(math.rad(yaw)), math.sin(math.rad(yaw))
     local blocked = false
-    for _, z in ipairs({ 40, 140 }) do
-        if hit({ X = p.X + dx * 300, Y = p.Y + dy * 300, Z = p.Z + z }, { X = p.X + dx * len, Y = p.Y + dy * len, Z = p.Z + z }) then blocked = true break end
+    -- The centre ray alone missed obstacles beside the bumper. The first
+    -- driver stopped there and the second could not move on full throttle.
+    for _, offset in ipairs({ 0, -110, 110 }) do
+        local x, y = p.X - dy * offset, p.Y + dx * offset
+        for _, z in ipairs({ 40, 140 }) do
+            if hit({ X = x + dx * 300, Y = y + dy * 300, Z = p.Z + z },
+                   { X = x + dx * len, Y = y + dy * len, Z = p.Z + z }) then
+                blocked = true
+                break
+            end
+        end
+        if blocked then break end
     end
     if not blocked then
         clear = clear + 1
