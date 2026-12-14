@@ -335,7 +335,10 @@ elseif op == "put" then
         if inst and inst:IsValid() then
             inv:RemoveItem(inst)
             local ok, added = pcall(function() return a.InventoryContainer:AddItem(inst, true) end)
-            if ok and added == false then inv:AddItem(inst, true) return "full" end
+            if not ok or added == false then
+                inv:AddItem(inst, true)
+                return ok and "full" or ("put failed " .. tostring(added))
+            end
             return "put " .. arch:GetFName():ToString()
         end
     end
@@ -428,7 +431,7 @@ elseif op == "healthnear" or op == "sethealthnear" then
     local at = { X = tonumber(LS_X), Y = tonumber(LS_Y), Z = tonumber(LS_Z) }
     local best, bd
     for _, a in ipairs(CoopSync.collect()) do
-        if Loot.isItemActor(a) and not CoopSync.inPool(a) and Loot.archOf(Loot.serialize(a) or "") == LS_ARCH then
+        if Loot.isItemActor(a) and not CoopSync.inPool(a) and Loot.archOf((Loot.serialize(a) or ""):match("^W|(.*)$")) == LS_ARCH then
             local l = a:K2_GetActorLocation()
             local d = (l.X - at.X) ^ 2 + (l.Y - at.Y) ^ 2 + (l.Z - at.Z) ^ 2
             if d < 600 ^ 2 and (not bd or d < bd) then best, bd = a, d end

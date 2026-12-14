@@ -39,7 +39,7 @@ foreach ($n in 1..4) {
     if ($pa -notmatch '^(\S+)\s+([\d.]+)') { "  part $n : $pa"; continue }
     $cand = $Matches[1]; $cmax = [double]$Matches[2]
     $h1 = [int]($cmax * 0.4)
-    $try = Share $hd 'host' "LS_OP = 'dropstate' LS_ARCH = '$cand' LS_HEALTH = $h1 LS_DX = $(300 * $n)"
+    $try = Share $hd 'host' "LS_OP = 'dropstate' LS_ARCH = '$cand' LS_HEALTH = $h1 LS_BREAK = nil LS_DX = $(300 * $n)"
     "  part $n : $cand max=$cmax -> $try"
     if ($try -match 'dropped at') { $arch = $cand; $max = $cmax; $d1 = $try; break }
 }
@@ -67,13 +67,13 @@ Check "the host's copy has the guest's health and break bar (the drop asked once
 Check "the host applied the state it was sent" ($hrep -match 'req_DROP_state=') "host: $hrep"
 
 "=== 3. a whole part put down stays whole"
-$d3 = Share $hd 'host' "LS_OP = 'dropstate' LS_ARCH = '$arch' LS_DX = 300"
+$d3 = Share $hd 'host' "LS_OP = 'dropstate' LS_ARCH = '$arch' LS_HEALTH = nil LS_BREAK = nil LS_DX = -300"
 "  host: $d3"
 $at3 = Near $d3
 Start-Sleep 12
 $r3h = Health $hd $arch $at3; $r3c = Health $cd $arch $at3
-$whole = (Close (Num $r3h 'h') (Num $r3h 'max')) -and (Close (Num $r3c 'h') (Num $r3c 'max'))
-Check "both copies are at full health and nothing was put on the wire" ($whole -and $r3h -notmatch 'st=.') "host $r3h | guest $r3c"
+$whole = (Num $r3h 'max') -gt 0 -and (Num $r3c 'max') -gt 0 -and (Close (Num $r3h 'h') (Num $r3h 'max')) -and (Close (Num $r3c 'h') (Num $r3c 'max'))
+Check "both copies are at full health and nothing was put on the wire" ($whole -and $r3h -notmatch 'st=.' -and $r3c -notmatch 'st=.') "host $r3h | guest $r3c"
 
 "host state: " + (Send $hd 'return CoopSyncState.report()')
 "client state: " + (Send $cd 'return CoopSyncState.report()')

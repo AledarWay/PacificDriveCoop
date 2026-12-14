@@ -65,7 +65,15 @@ $ck = ((Share $cd 'client' "LS_OP = 'takeable' LS_ROOM = 2") -split "`t")[0]
 "  guest gets one: " + (Share $cd 'client' "LS_OP = 'give' LS_ARCH = '$can'")
 Start-Sleep 3
 "  guest's fuel: " + (Share $cd 'client' "LS_OP = 'setcarriedfuel' LS_ARCH = '$can' LS_FUEL = 1.37")
-"  guest: " + (Share $cd 'client' "LS_OP = 'put' LS_KEY = '$ck' LS_ARCH = '$can'")
+# Slot count alone does not guarantee room for the canister. Make space on
+# the authoritative side and wait for its container update before retrying.
+$guestPut = Share $cd 'client' "LS_OP = 'put' LS_KEY = '$ck' LS_ARCH = '$can'"
+for ($i = 0; $i -lt 6 -and $guestPut -eq 'full'; $i++) {
+    "  guest: full, host " + (Share $hd 'host' "LS_OP = 'makeroom' LS_KEY = '$ck' LS_ARCH = '$can'")
+    Start-Sleep 4
+    $guestPut = Share $cd 'client' "LS_OP = 'put' LS_KEY = '$ck' LS_ARCH = '$can'"
+}
+"  guest: $guestPut"
 Start-Sleep 10
 $h4 = Share $hd 'host' "LS_OP = 'fuelin' LS_KEY = '$ck' LS_ARCH = '$can'"; $c4 = Share $cd 'client' "LS_OP = 'fuelin' LS_KEY = '$ck' LS_ARCH = '$can'"
 $hst = Send $hd 'return CoopSync.Loot.stats()'
