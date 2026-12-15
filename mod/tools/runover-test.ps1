@@ -35,11 +35,53 @@ $moved = "local p = FindFirstOf('PlayerController').Pawn:K2_GetActorLocation() r
 & "$t\collide-test.ps1" -SetupOnly | Select-String 'started|arrived'
 $sess = @{}; Get-Content "$inst\net-session.txt" | ForEach-Object { $k, $v = $_ -split '=', 2; $sess[$k] = $v }
 
-"=== 1. the host's car at the guest on foot"
+"=== 1. the trunk lid before either car drives (item 24)"
 "  guest: " + (Send $cd "return CoopPlayers.botExitCar()")
-"  host: " + (Send $hd "return CoopPlayers.botEnterCar()")
+"  host: " + (Send $hd "return CoopPlayers.botExitCar()")
 Start-Sleep 5
 "  guest: " + (OnFoot $cd)
+# Hold the host car still while the guest stands under the lid.
+"  host park: " + (Send $hd "local m = FindFirstOf('BP_CarManager_C') m.MyCarGearBox = 1 return CoopPlayers.botInput(18, 0, 0, 1)")
+Start-Sleep 2
+# Keep the driver's view of the guest away from the lid during opening.
+"  guest clear: " + (Send $cd $inFront)
+Start-Sleep 2
+$beforeOpen = Send $cd "return CoopPlayers.runOverInfo()"
+"  host: " + (Send $hd "local T = CoopPlayers.twinModule() T.door(T.ownCar(), 5):AttemptOpen() return 'trunk open'")
+Start-Sleep 3
+# Wait for an open lid on the guest. The initial equipment import can
+# replace the host's first open pose with a closed one.
+$placeGuest = "local T = CoopPlayers.twinModule() local tw for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if c:IsValid() and T.isTwin(c) then tw = c end end local f, l = tw:GetActorForwardVector(), tw:K2_GetActorLocation() local o, e = {}, {} StaticFindObject('/Script/Engine.Default__KismetSystemLibrary'):GetComponentBounds(T.door(tw, 5).MainMesh, o, e, {}) if o.Z-l.Z < 75 then return 'lid low' end local p = FindFirstOf('PlayerController').Pawn p:K2_SetActorLocation({ X = o.X - f.X * 35, Y = o.Y - f.Y * 35, Z = l.Z + 60 }, false, {}, true) return string.format('under the lid (its middle %.0f,%.0f,%.0f, the car z %.0f)', o.X, o.Y, o.Z, l.Z)"
+$probe = $placeGuest.Substring(0, $placeGuest.IndexOf('p:K2_SetActorLocation')) + "local a = p:K2_GetActorLocation() local dx,dy,dz = math.abs(a.X-o.X),math.abs(a.Y-o.Y),math.abs(a.Z+60-o.Z) return string.format('inside=%s d=%.0f,%.0f,%.0f extent=%.0f,%.0f,%.0f',tostring(dx<=e.X and dy<=e.Y and dz<=e.Z),dx,dy,dz,e.X,e.Y,e.Z)"
+for ($attempt = 0; $attempt -lt 3; $attempt++) {
+    $placed = Send $cd $placeGuest
+    "  guest: $placed"
+    if ($placed -eq 'lid low' -and $attempt -lt 2) {
+        "  host reopen: " + (Send $hd "local T = CoopPlayers.twinModule() T.door(T.ownCar(), 5):AttemptOpen() return 'opening'")
+        Start-Sleep 3
+        continue
+    }
+    Start-Sleep -Milliseconds 500
+    $position = Send $cd $probe
+    $ready = $position -match '^inside=true'
+    if ($ready) { break }
+}
+Check "guest head is under the open lid before closing" $ready $position
+$gAt = "local p = FindFirstOf('PlayerController').Pawn local l = p:K2_GetActorLocation() local v = p:GetVelocity() return string.format('%.0f,%.0f,%.0f v=%.0f,%.0f,%.0f', l.X, l.Y, l.Z, v.X, v.Y, v.Z)"
+"  guest right after: " + (Send $cd $gAt)
+$l0 = Send $cd "return CoopPlayers.runOverInfo()"
+Check "opening the lid did not register a closing hit" ((Stat $l0 'lid_hits') -eq (Stat $beforeOpen 'lid_hits')) "guest: $l0"
+"  guest before the shut: " + (Send $cd $gAt) + " | $l0 | now " + (Send $cd "return CoopPlayers.nowMs()")
+"  host: " + (Send $hd "local T = CoopPlayers.twinModule() T.door(T.ownCar(), 5):AttemptShut() return 'trunk shut'")
+Start-Sleep 3
+$l1 = Send $cd "return CoopPlayers.runOverInfo()"
+"  guest after shut: " + (Send $cd $gAt)
+Check "the lid hit the guest's head (hurt, pushed back)" ((Stat $l1 'lid_hits') -gt (Stat $l0 'lid_hits') -and $l1 -match 'last_lid_hit=ok') "guest: $l1"
+
+"=== 2. the host's car at the guest on foot"
+"  host: " + (Send $hd "return CoopPlayers.botEnterCar()")
+Start-Sleep 5
+"  host drive: " + (Send $hd "FindFirstOf('BP_CarManager_C').MyCarGearBox = 0 return CoopPlayers.botInput(1, 0, 0, 0)")
 "  guest: " + (Send $cd $inFront)
 Start-Sleep 2
 $g0 = Send $cd "return CoopPlayers.runOverInfo()"
@@ -53,7 +95,7 @@ Start-Sleep 1
 $hp = Send $hd $pupRead; $h1d = Send $hd "return CoopPlayers.runOverInfo()"
 Check "the host (driving) saw the hit and threw the guest's puppet at once (item 18)" (Thrown $hp) "host: $hp | $h1d"
 
-"=== 2. the guest's car at the host on foot"
+"=== 3. the guest's car at the host on foot"
 "  host: " + (Send $hd "return CoopPlayers.botExitCar()")
 "  guest: " + (Send $cd "return CoopPlayers.botEnterCar()")
 Start-Sleep 5
@@ -73,28 +115,6 @@ Check "the host was knocked away" ([int]$hm -gt 200) "host moved $hm from where 
 Start-Sleep 1
 $gp = Send $cd $pupRead; $g2d = Send $cd "return CoopPlayers.runOverInfo()"
 Check "the guest (driving) saw the hit and threw the host's puppet at once (item 18)" (Thrown $gp) "guest: $gp | $g2d"
-
-"=== 3. the host's trunk lid shut on the guest's head (item 24)"
-"  host: " + (Send $hd "return CoopPlayers.botExitCar()")
-"  guest: " + (Send $cd "return CoopPlayers.botExitCar()")
-Start-Sleep 4
-# (parked first: after steps 1-2 the host's car stood anywhere, in drive - on a slope it rolled 500-2000 away
-# with its lid while the guest stood where the lid had been, 2026-11-02)
-"  host: " + (Send $hd "local m = FindFirstOf('BP_CarManager_C') local c = m.NewCarActor if m.MyCarGearBox == 0 then c:ToggleGearBoxState(0, false) end pcall(function() c.RootComponent:SetPhysicsLinearVelocity({ X = 0, Y = 0, Z = 0 }, false, FName('None')) end) return 'parked: gear ' .. tostring(m.MyCarGearBox)")
-Start-Sleep 3
-"  host: " + (Send $hd "local T = CoopPlayers.twinModule() T.door(T.ownCar(), 5):AttemptOpen() return 'trunk open'")
-Start-Sleep 3
-# the guest under the open lid (its bounds' middle), at the car's height + 60, right before it shuts (the
-# host's car, left out of gear, may roll)
-"  guest: " + (Send $cd "local T = CoopPlayers.twinModule() local tw for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if c:IsValid() and T.isTwin(c) then tw = c end end local f, l = tw:GetActorForwardVector(), tw:K2_GetActorLocation() local o, e = {}, {} StaticFindObject('/Script/Engine.Default__KismetSystemLibrary'):GetComponentBounds(T.door(tw, 5).MainMesh, o, e, {}) local p = FindFirstOf('PlayerController').Pawn p:K2_SetActorLocation({ X = o.X, Y = o.Y, Z = l.Z + 60 }, false, {}, true) return string.format('under the lid (its middle %.0f,%.0f,%.0f, the car z %.0f)', o.X, o.Y, o.Z, l.Z)")
-$gAt = "local p = FindFirstOf('PlayerController').Pawn local l = p:K2_GetActorLocation() local v = p:GetVelocity() return string.format('%.0f,%.0f,%.0f v=%.0f,%.0f,%.0f', l.X, l.Y, l.Z, v.X, v.Y, v.Z)"
-"  guest right after: " + (Send $cd $gAt)
-$l0 = Send $cd "return CoopPlayers.runOverInfo()"
-"  guest before the shut: " + (Send $cd $gAt) + " | $l0 | now " + (Send $cd "return CoopPlayers.nowMs()")
-"  host: " + (Send $hd "local T = CoopPlayers.twinModule() T.door(T.ownCar(), 5):AttemptShut() return 'trunk shut'")
-Start-Sleep 3
-$l1 = Send $cd "return CoopPlayers.runOverInfo()"
-Check "the lid hit the guest's head (hurt, pushed back)" ((Stat $l1 'lid_hits') -gt (Stat $l0 'lid_hits') -and $l1 -match 'last_lid_hit=ok') "guest: $l1"
 
 $he = Send $hd "return CoopPlayers.report()"; $ge = Send $cd "return CoopPlayers.report()"
 Check "no player sync errors" ($he -notmatch 'run over' -and $ge -notmatch 'run over') "host: $($he.Substring(0, [math]::Min(200, $he.Length))) | guest: $($ge.Substring(0, [math]::Min(200, $ge.Length)))"

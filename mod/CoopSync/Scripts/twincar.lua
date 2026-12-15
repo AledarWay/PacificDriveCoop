@@ -162,19 +162,19 @@ end
 -- was jerky - its pedals went to the owner and the car came back by the stream). on: physics + its vehicle controller,
 -- at the velocity it had (vel); off: a puppet again (kinematic, moved by the stream) - the other's twin, or the own car
 -- while the other player drives it.
-function M.setDriven(car, on, vel)
+function M.setDriven(car, on, vel, parked)
     if on and M.isTwin(car) then M.muteDoorBreak(car) end
     if on and M.isTwin(car) then M.reseatDoors(car) end
     for _, c in ipairs(vcsOf(car)) do
         do
             pcall(function() c:SetComponentTickEnabled(on) end)
-            if on then pcall(function() c:SetParkingBrakeActive(false) c:Wake() end) end
+            if on then pcall(function() c:SetParkingBrakeActive(parked == true) c:Wake() end) end
         end
     end
     pcall(function()
         local root = car.RootComponent
         root:SetSimulatePhysics(on)
-        root:SetPhysicsLinearVelocity(on and vel or { X = 0, Y = 0, Z = 0 }, false, FName("None"))
+        root:SetPhysicsLinearVelocity(on and not parked and vel or { X = 0, Y = 0, Z = 0 }, false, FName("None"))
     end)
     if not on and M.isTwin(car) then M.rejoinDoors(car) end
     M.stats.driven = (M.stats.driven or 0) + 1
@@ -1946,7 +1946,7 @@ function M.doorClosing(twin, n)
     local comp = c and c[name] and Sync.deref(c[name])
     -- A settled lid has no easing goal. Keep sampling its last open pose.
     if not g then
-        if c and c.openMax and (c.openMax[name] or 0) > 15 then return nil, nil, comp end
+        if c and c.settledOpen and c.settledOpen[name] then return nil, nil, comp end
         return nil
     end
     if not comp then return nil end
@@ -1960,11 +1960,17 @@ function M.doorClosing(twin, n)
         return math.deg(2 * math.acos(math.min(1, math.abs(cr * cp * cy + sr * sp * sy))))
     end
     local cur, goal = turn(r), turn(g.r)
+    c.settledOpen = c.settledOpen or {}
+    c.settledOpen[name] = goal > 15
     -- (and 15 degrees under its widest open: a lid bouncing back at its stop when opened read "closing" - a hit on
     -- whoever stood under it, runover-test)
     c.openMax = c.openMax or {}
     c.openMax[name] = cur < 5 and cur or math.max(c.openMax[name] or 0, cur)
-    if goal < cur - 2 and cur < c.openMax[name] - 15 then return comp, string.format("cur=%.0f_goal=%.0f_max=%.0f", cur, goal, c.openMax[name]) end
+    -- The stop can bounce from 89 to 67 degrees. Wait until the target
+    -- passes the open detent before spending the player's hit cooldown.
+    -- A fully shut target confirms the close before physics displaces the pawn.
+    local shutting = goal < 5 and cur > 15 or goal < 55 and cur < c.openMax[name] - 15
+    if shutting and goal < cur - 2 then return comp, string.format("cur=%.0f_goal=%.0f_max=%.0f", cur, goal, c.openMax[name]) end
     -- Expose the open pose too, so the first closing sample can account for
     -- contact between two network poses. Only a confirmed close causes a hit.
     if cur > 15 then return nil, nil, comp end

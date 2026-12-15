@@ -1249,9 +1249,10 @@ function TD.onDrive(t)
             pcall(function() own:K2_SetActorLocationAndRotation(loc, rot, false, {}, true) end)
             vel = { X = tonumber(t[11]) or 0, Y = tonumber(t[12]) or 0, Z = tonumber(t[13]) or 0 }
         end
-        -- (no parking brake set here: the game does not park a car its driver leaves either - in drive with the engine on
-        -- it creeps away, ~2.7 m/s, own car or the other's alike; a driver shifts to park first)
-        Twin.setDriven(own, true, vel)
+        -- Restoring simulation must not release a brake set by the other driver.
+        -- Keep the final velocity in Drive, including an intentional rolling exit.
+        local _, gear = TD.ownControls()
+        Twin.setDriven(own, true, vel, gear == 1)
         target.drv = nil
     end
     st.driveLines = (st.driveLines or 0) + 1
@@ -3029,16 +3030,17 @@ function TD.LID.check()
                 local inside = okB and o.X and e.X and math.abs(dx0) < e.X + L.PAD
                     and math.abs(dy0) < e.Y + L.PAD and math.abs(dz0) < e.Z + L.PAD
                 -- The 15-degree bounce filter can skip the pose touching the
-                -- head. Carry that contact for at most 180 ms on this lid.
+                -- head. Keep the same head volume across a short closing sweep.
                 if open then
-                    if inside and math.abs(dz0) <= e.Z then
+                    if inside then
                         L.contact = { at = now, path = Sync.ref(lid), x = head.X, y = head.Y, z = head.Z }
                     end
                     return
                 end
                 local prev = L.contact
                 L.contact = nil
-                local recent = prev and now - prev.at >= 0 and now - prev.at <= 180 and Sync.ref(lid) == prev.path
+                local recent = prev and now - prev.at >= 0 and now - prev.at <= 450 and Sync.ref(lid) == prev.path
+                    and okB and e.X and math.abs(dx0) <= e.X + L.PAD and math.abs(dy0) <= e.Y + L.PAD
                     and (head.X - prev.x)^2 + (head.Y - prev.y)^2 + (head.Z - prev.z)^2 < L.PAD^2
                 if okB and o.X then L.near = string.format("d=%.0f,%.0f,%.0f_e=%.0f,%.0f,%.0f_%s_%s", head.X - o.X, head.Y - o.Y, head.Z - o.Z, e.X, e.Y, e.Z, car == localCar() and "own" or "other", tostring(how)) end
                 if inside or recent then

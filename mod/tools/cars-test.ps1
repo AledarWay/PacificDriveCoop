@@ -272,7 +272,7 @@ $creep0 = OwnAt $hd; Start-Sleep 3; $creep = Moved $creep0 (OwnAt $hd)
 $before = OwnAt $hd
 # (native cars: the pedals go to the car the game's car input controller drives - the twin while the guest sits at its
 # wheel; its input fields every frame, as the player's keys make them. This side simulates it, the host's car follows)
-"  guest drives: " + (Send $cd "return dofile('C:/PacificDriveCoop/mod/tools/cmds/drive-controlled.lua')()")
+"  guest drives: " + (Send $cd "return dofile('C:/PacificDriveCoop/mod/tools/cmds/drive-controlled.lua')(900)")
 Start-Sleep 9
 $moved = Moved $before (OwnAt $hd)
 Check "the host's car drove on the guest's input (>= 300 more than it crept by itself)" ($moved -ge 300 + 2 * $creep) "moved $moved (crept $creep in 3 s before) | host: $(Send $hd 'return CoopPlayers.wheelInfo()')"
@@ -361,7 +361,9 @@ $gstate = Send $cd "local m = FindFirstOf('BP_CarManager_C') local c = CoopPlaye
 # would hold it)
 $gtun = Send $cd "local c = CoopPlayers.twinModule().ownCar() local vc = c:GetComponentByClass(StaticFindObject('/Script/IWCarPhysics.VehicleControllerComponent')) local g = vc.Profile local mine = CoopSyncTuning and CoopSyncTuning.graphs and CoopSyncTuning.graphs[c:GetAddress()] local o = { 'own_graph=' .. tostring(mine ~= nil and g:IsValid() and mine:GetAddress() == g:GetAddress()) } for _, n in ipairs({ 'Park', 'EnginePower_More', 'EnginePower_Less', 'EngineQuality', 'AcellBoost', 'Speed', 'WheelRoad', 'WheelPower' }) do local ok, v = pcall(function() return g:GetParameter(FName(n)) end) o[#o + 1] = n .. '=' .. (ok and string.format('%.2f', v) or '?') end local tv = CoopSyncTuning and CoopSyncTuning.ownVals or {} o[#o + 1] = string.format('| copies=%s own_vals: EP+=%s EQ=%s WP=%s', tostring(CoopSyncTuning and CoopSyncTuning.stats.copies), tostring(tv.EnginePower_More), tostring(tv.EngineQuality), tostring(tv.WheelPower)) return table.concat(o, ' ')"
 "  guest car tuning: $gtun"
-"  guest: " + (Send $cd "return CoopPlayers.botInput(4, 1.0, 0, 0)"); Start-Sleep 9
+# Stop before exiting. Otherwise the moving car can tear off its open door.
+"  guest: " + (Send $cd "return dofile('C:/PacificDriveCoop/mod/tools/cmds/drive-controlled.lua')(600)"); Start-Sleep 9
+"  guest park: " + (Send $cd "local m = FindFirstOf('BP_CarManager_C') m.MyCarGearBox = 1 return tostring(m.MyCarGearBox)")
 $moved = Moved $b0 (OwnAt $cd)
 Check "the guest's own car drives after all that (>= 300)" ($moved -ge 300) "moved $moved | $gstate | $gtun"
 $hh = Send $hd $hoodPlace
@@ -370,6 +372,7 @@ Check "after the guest drove: the host's twin of its car still has the hood in i
 "  guest's own car doors: " + (OwnDoors $cd) + " | host's: " + (OwnDoors $hd)
 "=== 10. the host on the back seat of its own car (owner, alpha 18 item 10): in by its back door, no driving from there"
 "  guest out of its car: " + (E $cd "CE_CAR = 'own' CE_HL = 'ExitDoor'"); Start-Sleep 4
+"  doors after guest exit: " + (OwnDoors $cd)
 # (its car back where it stood at step 4 first - flat ground: the guest drove it off in step 8, and on a slope the
 # aim at its back door missed, 2026-11-04)
 "  host car home: " + (Send $hd "local c = CoopPlayers.twinModule().ownCar() if not CARS_HOME then return 'no home' end c:K2_SetActorLocationAndRotation({ X = CARS_HOME.l.X, Y = CARS_HOME.l.Y, Z = CARS_HOME.l.Z + 30 }, CARS_HOME.r, false, {}, true) pcall(function() c.RootComponent:SetPhysicsLinearVelocity({ X = 0, Y = 0, Z = 0 }, false, FName('None')) end) return 'back'")
