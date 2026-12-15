@@ -6,6 +6,15 @@ Newest first. The installed mod's version is in files\VERSION.txt of the zip.
 
 0.1.0-alpha23 (being prepared)
 ------------------------------
+Parking, damage and weather:
+- Returning a borrowed car in Park keeps its parking brake engaged on the owner's side.
+  A rolling handoff in Drive still carries the vehicle's velocity.
+- A trunk lid bouncing at the top of its travel no longer counts as a confirmed close.
+  A fully closed target can register the hit before the game pushes the player away.
+- The guest receives weather updates four times per second and corrects smaller time differences.
+- The guest skips routine inventory probes for objects without loot records. Zone scans now
+  resolve doors, hazards and Tourists again when needed.
+
 Driving and zone sync:
 - Returning to a junction starts with a fresh list of objects. Updates from an earlier visit no longer
   make the guest rebuild wrecks during the drive.

@@ -17,6 +17,18 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-15 - handback in Park, trunk bounce and mismatched light samples
+
+- Returning a borrowed car released the owner's brake even in Park. TD.onDrive passes the
+  owner's gear to Twin.setDriven, which respects Park when restoring simulation. cars now
+  checks a stopped exit instead of driving into obstacles and jumping out while moving.
+- The lid could hurt the guest on opening, then miss on closing during cooldown. Check the
+  target angle in Twin.doorClosing and retain brief head contact on that mesh in TD.LID.
+  runover checks both directions and the initial head position. Eight runs passed 10/10.
+- nextzone compared rounded sun angles at different times. light-sample now measures the
+  angular difference of paired directions. The original brightness and fog limits remain.
+  weathersync corrects smaller time drift and sends twice as often.
+
 ## 2026-12-14 - stale junction events, lost braking and refuelling
 
 - Revisit spent 31.9 ms per guest frame rebuilding objects from an earlier visit. Reset scans

@@ -1,7 +1,17 @@
-# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-14)
+# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-15)
 
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
+
+## 2026-12-15 - alpha23 in progress, no tag
+
+0b7db8b records the owner request to omit Claude on future commits. ab47d06 covers
+handback, doors and lid contact. 3f72b18 addresses late join detection and stale actors.
+432542d updates weather and paired sampling. See NOTES for eight-run results.
+Quick in local/dec15-final passed 45/47, including cars, runover, nextzone, startflow
+and range. local/dec15-retry passed revisit 11/11 after a 9921 ms frame in Quick.
+Next reproduce collide (guest health unchanged twice despite receiving momentum).
+Keep the damage assertions. Check the intermittent hitch after the second import.
 
 ## 2026-12-14 - alpha23 in progress, no release tag
 

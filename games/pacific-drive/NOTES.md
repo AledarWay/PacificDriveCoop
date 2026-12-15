@@ -4899,3 +4899,39 @@ runover 7/8 (lid_hits=1 but failed the outcome check), nextzone 22/23 (light), c
 (parking position, 148 cm drift in 4 s, door 1 missing again). The full run also missed
 the puppet reaction and recorded no lid hit. These are open. Check the original logs
 before attributing any missing door to an interaction or damage. Lua lint 237 files OK.
+
+## 2026-12-15 - handback, lid, light and late join
+
+The owner received gear 1 but setDriven released its brake and restored rolling velocity.
+Use ownControls (including the saved controls during a simultaneous swap) on handback.
+In cars the driver door was present at step 9 and absent after the bot exited a moving
+vehicle. Brake both drivers, put the guest car in Park and record door presence at exit.
+This tests a stopped exit. It makes no promise about damage incurred jumping out at speed.
+Three cars runs in local/dec14-vehicles-* passed 39/39 each.
+
+A bounce from 89 to 67 degrees spent the lid cooldown on opening. Wait for a target below
+55 degrees and a 15 degree drop, or a shut target below 5 while still open. In dec14-blank-6
+physics had pushed the player over 3 m before the old angle check fired. Keep brief contact
+on the same mesh with limited head motion. Run the lid step before driving into scenery.
+The fixture checks the head against actual mesh bounds and checks for a false hit on opening.
+local/dec15-lid-1.log through -8.log passed 10/10 each after the final angle change.
+
+Light direction used to compare rounded pitch and yaw seconds apart. Use paired rotations
+and angular separation (0.5 degrees maximum) alongside the existing sun and fog thresholds.
+A 0.0009 day offset and then a 5.1 percent fog P90 at matched time motivated a 0.0004 day
+drift threshold and 250 ms weather updates. local/dec14-safe-* nextzone passed 8/8.
+
+Late join crashes after travel included 62708, 69452, 22672 and 10184. Lightweight trace
+markers narrowed the latter two to detectOne. Temporary key logging ended at a radiation
+volume (40516), then a speed sign (30168). Skip routine loot serialization for blank records
+after position and pool checks. Empty containers have C| records. Live events still probe.
+Keep scan lists as paths and the game instance as a weak handle. local/dec14-blank-* had
+eight successful startflow runs (30 checks each), with a runner interruption between 6 and 7.
+No proof that all UE4SS failures have a single cause. Per-key tracing removed for performance.
+
+local/dec15-quick passed 46/47. range missed a guest sway, then passed 11/11.
+The test still keyed TOUR.fuse by userdata and compared actors with paths. Updated the
+test and its delayed callbacks. local/dec15-final passed 45/47 including range. The
+guest saw a 9921 ms frame on revisit, then 468 ms worst and 2.9 ms mod time on retry.
+collide failed on both attempts. Retry minimum separation 358/357 cm, guest gained
+703 cm/s but health stayed 2822.3. See local/dec15-retry. Lua lint 237 files OK.

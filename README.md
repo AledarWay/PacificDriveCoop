@@ -110,7 +110,7 @@ before the install, it is put back. Your saves are not touched.
    the exit (a dark screen, no map) and then arrives next to the host.
 
 Tips:
-- Put the lever into park before you get out. In drive with the engine on, a car creeps away by itself (that is how
+- Stop and shift into Park before getting out. This also keeps a borrowed car parked when its owner takes over. In drive with the engine on, a car creeps away by itself (that is how
   the game works).
 - A passenger can only use their own door: to get out, look at your door and press E. The levers and the key are
   for the driver only.
