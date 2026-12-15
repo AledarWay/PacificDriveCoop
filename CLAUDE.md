@@ -177,10 +177,7 @@ New user-visible text needs a key in both `mod/CoopSync/Scripts/lang/en.lua` (re
 
 ## Commit conventions
 
-End every commit message with:
-```
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-```
+Do not add a Claude co-author trailer to commits.
 
 ## Where to start
 

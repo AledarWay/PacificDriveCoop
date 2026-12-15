@@ -37,5 +37,5 @@ CoopSync: two-player co-op mod for Pacific Drive (UE4 4.27, project `PenDriverPr
 
 ## Repo etiquette
 
-- End every commit message with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- Do not add a Claude co-author trailer to commits.
 - Tag `v<version>` (must match newest CHANGELOG entry) publishes a GitHub pre-release — ask the owner before publishing. CI needs the `UE4SS_TOKEN` secret (Epic-linked account, for the `UEPseudo` submodule).
