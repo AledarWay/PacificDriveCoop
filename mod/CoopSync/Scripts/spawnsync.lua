@@ -672,8 +672,12 @@ end
 -- (a Lua call on a freed UObject in a game-thread loop; caught by trace.lua: statesync's frame loop, 2026-11-03).
 local giH
 function M.worldAddr()
-    local gi = giH
-    if not (gi and gi:IsValid()) then gi = FindFirstOf("DrivingGameInstance") giH = gi end
+    local gi = giH and CoopNative_Get(giH)
+    if not gi then
+        gi = FindFirstOf("DrivingGameInstance")
+        if not (gi and gi:IsValid()) then return nil end
+        giH = N and CoopNative_RefPath((gi:GetFullName():gsub("^%S+ ", ""))) or nil
+    end
     local ok, a = pcall(function() return gi:GetWorld():GetAddress() end)
     return ok and a or nil
 end

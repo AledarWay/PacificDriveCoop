@@ -758,7 +758,7 @@ local function puppet(a)
         -- ever had its physics off, 2026-11-13)
         if rc and rc:IsValid() and rc:IsSimulatingPhysics(FName("None")) then
             rc:SetSimulatePhysics(false)
-            HZ.physOff[a:GetAddress()] = true -- (a hazard this side runs later gets its physics back)
+            HZ.physOff[Sync.ref(a)] = true -- (a hazard this side runs later gets its physics back)
         end
     end)
 end
@@ -1197,8 +1197,8 @@ local function poseLine(key, a)
     return string.format("HM\t%s\t%.1f\t%.1f\t%.1f\t%.2f\t%.2f\t%.2f", key, l.X, l.Y, l.Z, r.Pitch, r.Yaw, r.Roll), l
 end
 local function physicsBack(a)
-    if not HZ.physOff[a:GetAddress()] then return end
-    HZ.physOff[a:GetAddress()] = nil
+    if not HZ.physOff[Sync.ref(a)] then return end
+    HZ.physOff[Sync.ref(a)] = nil
     pcall(function() a.RootComponent:SetSimulatePhysics(true) end)
 end
 
@@ -1261,11 +1261,12 @@ function HZ.handOver()
     local t = os.clock()
     if not HZ.list or t - (HZ.listAt or -1e9) > HZ.LIST_S then
         HZ.listAt, HZ.list = t, {}
-        for _, a in ipairs(FindAllOf("BP_Base_Hazard_C") or {}) do if Sync.alive(a) then HZ.list[#HZ.list + 1] = a end end
+        for _, a in ipairs(FindAllOf("BP_Base_Hazard_C") or {}) do if Sync.alive(a) then HZ.list[#HZ.list + 1] = Sync.ref(a) end end
     end
     local okP, pts = pcall(CoopSyncOtherPoints)
     if not (okP and pts and #pts > 0) then return end
-    for _, a in ipairs(HZ.list) do
+    for _, path in ipairs(HZ.list) do
+        local a = Sync.deref(path)
         if Sync.alive(a) and not Sync.inPool(a) then
             local l = a:K2_GetActorLocation()
             local nearG = false
@@ -1432,7 +1433,7 @@ local function doorList()
         for _, d in ipairs(FindAllOf(cn) or {}) do
             if Sync.alive(d) and d:GetFullName():find(":PersistentLevel.", 1, true) then
                 local ok, s = pcall(function() return d.CurrentState end)
-                if ok and tonumber(s) then out[#out + 1] = { d = d, key = doorKey(d:K2_GetActorLocation()), state = tonumber(s) } end
+                if ok and tonumber(s) then out[#out + 1] = { path = Sync.ref(d), key = doorKey(d:K2_GetActorLocation()), state = tonumber(s) } end
             end
         end
     end
@@ -1443,7 +1444,8 @@ end
 local function doorAt(x, y, z)
     local best, bd
     for _, e in ipairs(doorList()) do
-        local l = Sync.alive(e.d) and e.d:K2_GetActorLocation() or { X = 1e12, Y = 0, Z = 0 }
+        local door = Sync.deref(e.path)
+        local l = Sync.alive(door) and door:K2_GetActorLocation() or { X = 1e12, Y = 0, Z = 0 }
         local d2 = (l.X - x * 10) ^ 2 + (l.Y - y * 10) ^ 2 + (l.Z - z * 10) ^ 2
         if d2 < 60 ^ 2 and (not bd or d2 < bd) then best, bd = e, d2 end
     end
@@ -1452,8 +1454,10 @@ end
 local function setDoor(e, state)
     if e.state == state then return false end
     DOORS.quiet[e.key] = os.clock() + 2 -- (this side's own detection: not the player's doing)
-    if e.state == 3 then pcall(function() e.d:ForceUnlockDoor() end) end
-    return (pcall(function() e.d["Set Door from State"](e.d, state) end))
+    local door = Sync.deref(e.path)
+    if not Sync.alive(door) then return false end
+    if e.state == 3 then pcall(function() door:ForceUnlockDoor() end) end
+    return (pcall(function() door["Set Door from State"](door, state) end))
 end
 function DOORS.tick()
     local now = os.clock()
@@ -2553,7 +2557,7 @@ function RANGE.scan()
                         end
                         count("range_taken")
                     end
-                    RANGE.list[#RANGE.list + 1] = { a = a, c = c, ref = ref }
+                    RANGE.list[#RANGE.list + 1] = ref
                 end
             end
         end
@@ -2575,8 +2579,10 @@ function RANGE.tick()
     if role ~= "host" then return end
     local all = now - RANGE.sentAll > RANGE_ALL_S
     if all then RANGE.sentAll = now end
-    for _, e in ipairs(RANGE.list) do
-        if Sync.alive(e.a) then
+    for _, ref in ipairs(RANGE.list) do
+        local a = Sync.deref(ref)
+        if Sync.alive(a) then
+            local e = { ref = ref, a = a, c = a.BP_HazardProperty_PlayerRange }
             local here, there = HZ.dists(e.a:K2_GetActorLocation())
             local d = math.min(here, there)
             local okD, reach = pcall(function() return e.c.DistanceToActivate end)
@@ -2641,15 +2647,15 @@ function TOUR.tick()
     if now - TOUR.listAt > 10 then
         TOUR.listAt = now
         TOUR.list = {}
-        for _, a in ipairs(FindAllOf(TOUR_CLS) or {}) do if Sync.alive(a) then TOUR.list[#TOUR.list + 1] = a end end
+        for _, a in ipairs(FindAllOf(TOUR_CLS) or {}) do if Sync.alive(a) then TOUR.list[#TOUR.list + 1] = Sync.ref(a) end end
     end
     -- the poses, a few a tick
     if role == "host" then
         local n = 0
-        for _, a in ipairs(TOUR.list) do
+        for _, ref in ipairs(TOUR.list) do
             if n >= TOUR_PER_TICK then break end
-            local ref = Sync.alive(a) and Sync.ref(a)
-            if ref and now - (TOUR.posed[ref] or -1e9) > TOUR_POSE_S then
+            local a = Sync.deref(ref)
+            if Sync.alive(a) and now - (TOUR.posed[ref] or -1e9) > TOUR_POSE_S then
                 TOUR.posed[ref] = now
                 n = n + 1
                 local ok, line = pcall(function()
@@ -2663,8 +2669,12 @@ function TOUR.tick()
         end
     end
     -- the fuses back on
-    for a, at in pairs(TOUR.fuse) do
-        if now > at then TOUR.fuse[a] = nil pcall(function() a.PreventExplodeOnAngle = false end) end
+    for path, at in pairs(TOUR.fuse) do
+        if now > at then
+            TOUR.fuse[path] = nil
+            local a = Sync.deref(path)
+            if Sync.alive(a) then pcall(function() a.PreventExplodeOnAngle = false end) end
+        end
     end
     -- the sways near this side's player, 10 times a second
     if now - TOUR.at < 0.1 then return end
@@ -2675,16 +2685,18 @@ function TOUR.tick()
         local pts = {}
         pcall(function() pts[#pts + 1] = first("PlayerController").Pawn:K2_GetActorLocation() end)
         pcall(function() pts[#pts + 1] = first("BP_CarManager_C").NewCarActor:K2_GetActorLocation() end)
-        for _, a in ipairs(TOUR.list) do
+        for _, path in ipairs(TOUR.list) do
+            local a = Sync.deref(path)
             if Sync.alive(a) then
                 local l = a:K2_GetActorLocation()
                 for _, p in ipairs(pts) do
-                    if dist2(l, p) < TOUR_NEAR ^ 2 then TOUR.near[#TOUR.near + 1] = a break end
+                    if dist2(l, p) < TOUR_NEAR ^ 2 then TOUR.near[#TOUR.near + 1] = path break end
                 end
             end
         end
     end
-    for _, a in ipairs(TOUR.near) do
+    for _, path in ipairs(TOUR.near) do
+        local a = Sync.deref(path)
         if Sync.alive(a) then
             local ok, w = pcall(function() return a.Body:GetPhysicsAngularVelocityInDegrees(FName("None")) end)
             if ok and w and w.X * w.X + w.Y * w.Y + w.Z * w.Z > TOUR_SPIN ^ 2 then
@@ -2719,7 +2731,7 @@ function TOUR.apply(t)
             local w = b:GetPhysicsAngularVelocityInDegrees(FName("None"))
             if w.X * w.X + w.Y * w.Y + w.Z * w.Z > TOUR_SPIN ^ 2 then same = true return end -- (swaying: the next one)
             a.PreventExplodeOnAngle = true
-            TOUR.fuse[a] = os.clock() + TOUR_FUSE_S
+            TOUR.fuse[Sync.ref(a)] = os.clock() + TOUR_FUSE_S
             if not sameMesh then
                 local m = SFO(t[3])
                 if not (m and m:IsValid()) then pcall(function() LoadAsset((t[3]:gsub("%.[^.]+$", ""))) end) m = SFO(t[3]) end
@@ -2742,7 +2754,7 @@ function TOUR.apply(t)
         local w = b:GetPhysicsAngularVelocityInDegrees(FName("None"))
         if w.X * w.X + w.Y * w.Y + w.Z * w.Z > TOUR_SPIN ^ 2 then count(tag .. "TS_already") return end
         a.PreventExplodeOnAngle = true
-        TOUR.fuse[a] = now + TOUR_FUSE_S
+        TOUR.fuse[Sync.ref(a)] = now + TOUR_FUSE_S
         local m = b:GetMass()
         b:AddImpulseAtLocation({ X = tonumber(t[3]) * m, Y = tonumber(t[4]) * m, Z = tonumber(t[5]) * m }, a.TipScene:K2_GetComponentLocation(), FName("None"))
         count(tag .. "TS")
@@ -2836,6 +2848,10 @@ local function detectOne(key, live)
         if not (live or SUB.recheck[key]) and Loot.templatePartCount(a) >= memo.n then return end
         SUB.recheck[key] = nil
     end
+    -- Empty containers still have a C| record. A blank record (road signs,
+    -- radiation etc.) needs motion and pooling above, but no inventory probe.
+    -- A live slot event can still discover a newly created inventory.
+    if applied == "" and not live and not SUB.recheck[key] then return end
     local cur = Loot.serialize(a) or ""
     if cur == applied then return end
     if cur == "R|1" then
@@ -3024,6 +3040,7 @@ local function coalesce()
     return dropped
 end
 local function clientFrame(deadline)
+    if CoopSyncTraceNote then CoopSyncTraceNote(clientFrame) end
     local t0 = pstart()
     local got = receive("host.events")
     local tR = (os.clock() - t0) * 1000
@@ -3105,6 +3122,7 @@ local function clientFrame(deadline)
         dpass = { keys = keys, i = 1 }
     end
     t0 = pstart()
+    if CoopSyncTraceNote then CoopSyncTraceNote(detectOne) end
     while dpass.i <= #dpass.keys and os.clock() <= deadline do
         local key = dpass.keys[dpass.i]
         dpass.i = dpass.i + 1
@@ -3115,6 +3133,7 @@ local function clientFrame(deadline)
     end
     pend("client_detect_step", t0)
     if dpass.i > #dpass.keys then
+        if CoopSyncTraceNote then CoopSyncTraceNote(detectDrops) end
         Loot.endPass()
         dpass = nil
         nextPassAt = os.clock() * 1000 + TICK_MS
@@ -3164,6 +3183,8 @@ function M.start(syncModule, r, channelDir, hostListPath)
     DOORS.last, DOORS.applied, DOORS.quiet, DOORS.cache, DOORS.sentAll, DOORS.scanAt = {}, {}, {}, nil, -1e9, -1e9
     KNOCK.done, KNOCK.pending, KNOCK.queue = {}, {}, {}
     FUEL.last, FUEL.list, FUEL.at, FUEL.listAt, FUEL.sentAll, FUEL.pend = {}, {}, -1e9, -1e9, -1e9, {}
+    HZ.list, HZ.listAt = nil, nil
+    HZ.physOff = {}
     RANGE.list, RANGE.stopped, RANGE.inside, RANGE.at, RANGE.scanAt, RANGE.sentAll = {}, {}, {}, -1e9, -1e9, -1e9
     TOUR.list, TOUR.near, TOUR.posed, TOUR.quiet, TOUR.fuse = {}, {}, {}, {}, {}
     TOUR.at, TOUR.listAt, TOUR.nearAt = -1e9, -1e9, -1e9
@@ -3234,6 +3255,7 @@ function M.start(syncModule, r, channelDir, hostListPath)
     if not okC then err("container hooks: " .. tostring(eC)) end
     -- (each of the frame's smaller ticks timed for M.profile: t_*)
     local function sub(name, f)
+        if CoopSyncTraceNote and role == "client" then CoopSyncTraceNote(f) end
         local t1 = os.clock()
         local ok, e = pcall(f)
         pend(name, t1)
