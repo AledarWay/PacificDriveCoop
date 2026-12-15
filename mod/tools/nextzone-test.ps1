@@ -133,14 +133,14 @@ $hlt = KV (Send $hd $lr); $clt = KV (Send $cd $lr)
 $dt = [Math]::Abs([double]$hlt.tod - [double]$clt.tod); $dt = [Math]::Min($dt, 1 - $dt)
 function Near($a, $b, [double]$rel) { $x = [double]($a -replace '[^\d.\-]', ''); $y = [double]($b -replace '[^\d.\-]', ''); [Math]::Abs($x - $y) -le [Math]::Max(0.01, [Math]::Abs($x) * $rel) }
 $sunH = ($hlt.suns -split '/'); $sunC = ($clt.suns -split '/')
-$sunOk = $sunH.Count -ge 4 -and $sunH[0] -eq $sunC[0] -and $sunH[1] -eq $sunC[1]
+$sunOk = $sunH.Count -ge 4 -and $sunC.Count -ge 4 -and ($sunH[0] -split ':')[0] -eq ($sunC[0] -split ':')[0]
 # (the strength side by side: both games sample on the PC's clock every 250 ms, paired by time - the two probes above
 # are seconds apart while the fog and the sun swing; 2026-11-08 the guest was 2 s behind, up to 10 % off)
 $lp = (& "$t\light-sample.ps1" -Sec 15 -Quiet | Where-Object { $_ -match '^LIGHTPAIR' } | Select-Object -Last 1)
 $lpk = KV ("$lp" -replace '^LIGHTPAIR ', '')
 # (5 % for 9 in 10 pairs, 10 % at most: one pair of 51 was 5.2 % off while the fog swung - 2026-11-10)
-$pairOk = [int]$lpk.n -ge 30 -and [double]$lpk.sun90 -le 0.05 -and [double]$lpk.fog90 -le 0.05 -and [double]$lpk.sun -le 0.1 -and [double]$lpk.fog -le 0.1
-Check "the same light on both: time of day, sun direction; sun strength and fog side by side over 15 s (5 % in 9 of 10, 10 % max)" ($dt -lt 0.003 -and $sunOk -and $pairOk) "tod $($hlt.tod)/$($clt.tod) sun $($hlt.suns) / $($clt.suns) | paired: $lp"
+$pairOk = [int]$lpk.n -ge 30 -and $null -ne $lpk.angle -and [double]$lpk.angle -le 0.5 -and [double]$lpk.sun90 -le 0.05 -and [double]$lpk.fog90 -le 0.05 -and [double]$lpk.sun -le 0.1 -and [double]$lpk.fog -le 0.1
+Check "the same light on both: time of day, paired sun direction within 0.5 degrees; sun strength and fog side by side over 15 s (5 % in 9 of 10, 10 % max)" ($dt -lt 0.003 -and $sunOk -and $pairOk) "tod $($hlt.tod)/$($clt.tod) sun $($hlt.suns) / $($clt.suns) | paired: $lp"
 NorthSame 'first zone'
 $world1 = $h.world
 
