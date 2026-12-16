@@ -77,8 +77,10 @@ $hi = KV (Send $hd "return CoopPlayers.ghostInfo()"); $gi = KV (Send $cd "return
 Check "the hit seen and its shared speed sent (BI) by one side, taken by the other" (([int]$hi.bi_sent -ge 1 -and [int]$gi.bi_got -ge 1) -or ([int]$gi.bi_sent -ge 1 -and [int]$hi.bi_got -ge 1)) "host bi_sent=$($hi.bi_sent) bi_got=$($hi.bi_got) last=$($hi.last_bump) | guest bi_sent=$($gi.bi_sent) bi_got=$($gi.bi_got) last=$($gi.last_bump)"
 # the striker after its hit: it kept part of its speed (the twin of the car hit no wall: it moves on at once)
 $hp = Col $hd 'peakget'
-# the closing speed of the hit: the hardest either side saw (strike_max)
-$hb = [math]::Max([double]$hi.strike_max, [double]$gi.strike_max)
+"  host twin health: " + (Send $hd "return tostring(CoopDevPeak.initial) .. ' to ' .. tostring(CoopDevPeak.atHit)")
+# Compare the first hit with its own closing speed. A later impact may be harder.
+$hb = [double](KV $hp).closing
+"  first closing speed $hb, peak host $($hi.strike_max) guest $($gi.strike_max)"
 $ha = [double]($hp -replace '.*after=(-?[\d.]+).*', '$1')
 Check "host: its car kept moving after the hit (0.25 s on: >= 30 % of its speed into it), not stopped as by a wall" ($hb -gt 300 -and $ha -ge 0.3 * $hb) "host $hp, its speed into the hit $hb"
 # the guest's car's top speed after the hit against the striker's speed into it (host's "sent <striker>><shared>")

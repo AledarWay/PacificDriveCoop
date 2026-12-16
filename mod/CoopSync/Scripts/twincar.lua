@@ -233,21 +233,7 @@ local function shareSpeed(r, nx, ny, vc, now)
     bump.hit = { nx = nx, ny = ny, vc = vc, untilT = now + HIT_S }
     return cur
 end
--- every frame with the other's twin (vel: the other car's velocity from the stream); returns nx, ny, vc when a hit was
--- seen here (for BI and the kick: the unit vector from the twin to the own car and the shared speed along it, cm/s)
-function M.bumpTick(twin, vel)
-    local own = M.ownCar()
-    if not (own and own:IsValid() and M.carChannelOf()) then return end
-    bump.twin = Sync.ref(twin)
-    local now = os.clock()
-    local r = own.RootComponent
-    local none = FName("None")
-    -- (the own car kinematic here - the other player drives it, it follows the other's stream by teleports: its jumps
-    -- are no hits; the side simulating it sees them, NOTES 2026-11-14 "bumpTick must not run for an own car this side
-    -- does not simulate")
-    local okS, simHere = pcall(function() return r:IsSimulatingPhysics(none) end)
-    if okS and not simHere then bump.v = nil return end
-    local v = r:GetPhysicsLinearVelocity(none)
+local function guardSpeed(r, none, v, now)
     local h = bump.hit
     if h then
         if now > h.untilT then
@@ -267,6 +253,24 @@ function M.bumpTick(twin, vel)
             end
         end
     end
+    return v
+end
+-- every frame with the other's twin (vel: the other car's velocity from the stream); returns nx, ny, vc when a hit was
+-- seen here (for BI and the kick: the unit vector from the twin to the own car and the shared speed along it, cm/s)
+function M.bumpTick(twin, vel)
+    local own = M.ownCar()
+    if not (own and own:IsValid() and M.carChannelOf()) then return end
+    bump.twin = Sync.ref(twin)
+    local now = os.clock()
+    local r = own.RootComponent
+    local none = FName("None")
+    -- (the own car kinematic here - the other player drives it, it follows the other's stream by teleports: its jumps
+    -- are no hits; the side simulating it sees them, NOTES 2026-11-14 "bumpTick must not run for an own car this side
+    -- does not simulate")
+    local okS, simHere = pcall(function() return r:IsSimulatingPhysics(none) end)
+    if okS and not simHere then bump.v = nil return end
+    local v = r:GetPhysicsLinearVelocity(none)
+    v = guardSpeed(r, none, v, now)
     local ol, tl = own:K2_GetActorLocation(), twin:K2_GetActorLocation()
     local prev, prevT, dt = bump.v, bump.tw, now - bump.t
     bump.v, bump.tw, bump.t = { X = v.X, Y = v.Y, Z = v.Z }, { X = tl.X, Y = tl.Y }, now
@@ -289,6 +293,7 @@ function M.bumpTick(twin, vel)
     pcall(function() mo, mt = r:GetMass(), twin.RootComponent:GetMass() end)
     local vc = (mo * ownN + mt * twinN) / (mo + mt)
     shareSpeed(r, nx, ny, vc, now)
+    M.stats.firstClosing = M.stats.firstClosing or (twinN - ownN)
     M.stats.firstBumpAt = M.stats.firstBumpAt or now
     M.stats.bumpsSent = (M.stats.bumpsSent or 0) + 1
     M.stats.bumpSeen = string.format("%s|t=%.3f,dv=%.0f,own=%.0f,twin=%.0f,vc=%.0f", tostring(M.stats.bumpSeen or ""):sub(-400),
@@ -302,22 +307,28 @@ function M.bumpTick(twin, vel)
     -- The solver has already moved the vehicles apart when we first see
     -- the impulse. Estimate the contact distance before that rebound.
     local rebound = math.max(0, v.X * nx + v.Y * ny - twinN)
-    return nx, ny, vc, d - math.min(25, rebound * dt)
+    return nx, ny, vc, d - math.min(25, rebound * dt), closing
 end
 -- the other side saw a hit (BI): (nx, ny) - from this side's car to the other's - and the shared speed along it.
 -- Returns the twin's path (for the kick) unless this side has handled that hit already.
-function M.bumpGot(nx, ny, vc)
+function M.bumpGot(nx, ny, vc, closing)
     local own = M.ownCar()
     if not (own and own:IsValid() and nx and ny and vc) then return nil end
     local now = os.clock()
     M.stats.lastGotAt = now
     M.stats.firstGotAt = M.stats.firstGotAt or now
+    M.stats.firstClosing = M.stats.firstClosing or closing
     -- (seen here too, a moment ago: the same speed from either side - set again, no new kick)
-    local again = bump.hit ~= nil
+    local again = bump.hit and now <= bump.hit.untilT
+    -- A BI packet can arrive just after the physics step but before bumpTick
+    -- samples it. Read the old velocity before replacing it with shared speed.
+    local prev = bump.v
     local cur = shareSpeed(own.RootComponent, nx, ny, vc, now)
+    local pushed = prev and now - bump.t < 0.5 and vc < 0 and cur <= vc
+        and prev.X * nx + prev.Y * ny - cur >= BUMP_DV
     M.stats.bumps = (M.stats.bumps or 0) + 1
     if not again then M.stats.lastBump = string.format("got %.0f>%.0f", math.abs(cur), math.abs(vc)) end
-    return (not again) and bump.twin or nil
+    return (not again) and bump.twin or nil, pushed
 end
 
 local poseCache = {} -- car address -> pose component paths (see pose below)

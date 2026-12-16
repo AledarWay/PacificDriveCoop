@@ -52,6 +52,10 @@ if op == "peak" then
             local tw2
             for _, x in ipairs(FindAllOf("BP_PlayerCarNew_C") or {}) do if x:IsValid() and T.isTwin(x) then tw2 = x end end
             if tw2 then
+                if not CoopDevPeak.initial then CoopDevPeak.initial = T.twinStateSum(tw2) end
+                if T.stats.firstBumpAt and not CoopDevPeak.atHit then
+                    CoopDevPeak.atHit = T.twinStateSum(tw2)
+                end
                 local a, b = c:K2_GetActorLocation(), tw2:K2_GetActorLocation()
                 -- (3D: a striker that rode up onto the other car - 16 m/s, its nose straight at it - stood 70 off in the
                 -- plane, 220 above; quick suite 2026-11-15)
@@ -67,12 +71,10 @@ if op == "peak" then
     Dev.after(30, sample)
     return "recording"
 elseif op == "peakget" then
-    -- after=: the speed 0.25 s after this side's first hit sent (twincar firstBumpAt), before= just before it
+    -- Measure the speed around the same first contact as the closing speed.
     local after, before = -1, -1
-    -- (this side's own hit first: the other side may have read one earlier from the twin's glide after the test's
-    -- teleport - the striker's after= then fell before its real hit, 2026-11-04)
-    local at = T.stats.firstBumpAt or T.stats.firstGotAt
-    if at and CoopDevPeak then
+    local at = math.min(T.stats.firstBumpAt or math.huge, T.stats.firstGotAt or math.huge)
+    if at < math.huge and CoopDevPeak then
         for _, smp in ipairs(CoopDevPeak.samples) do
             if smp[1] < at - 0.02 then before = smp[2] end
             if after < 0 and smp[1] >= at + 0.25 then after = smp[2] end
@@ -89,7 +91,7 @@ elseif op == "peakget" then
             o[#o + 1] = string.format("\n  t=%.3f s=%.0f v=%s d=%s tw=%s g=%s", q[1] - sm[1][1], q[2], q.v or "", tostring(q.d and math.floor(q.d)), tostring(q.tw), tostring(q.g))
         end
         ctx = table.concat(o) .. string.format("\n  lastGot=%s firstBump=%s start=%.3f", tostring(T.stats.lastGotAt and (T.stats.lastGotAt - sm[1][1])),
-            tostring(T.stats.firstBumpAt and (T.stats.firstBumpAt - sm[1][1])), sm[1][1]) .. " seen=" .. tostring(T.stats.bumpSeen)
+            tostring(T.stats.firstBumpAt and (T.stats.firstBumpAt - sm[1][1])), sm[1][1]) .. " seen=" .. tostring(T.stats.bumpSeen) .. " contact=" .. tostring(T.stats.contactGap)
     end
     -- held=: the top speed held over two samples in a row (one frame's speed right after the physics pushed the car out
     -- of the twin is overwritten in that frame - BI / the guard - before the car moves on it)
@@ -126,7 +128,7 @@ elseif op == "peakget" then
         end
     end
     return string.format("held=%.0f peak=%.0f n=%d before=%.0f after=%.0f mind=%.0f dv=%.0f hitv=%.0f", held, CoopDevPeak and CoopDevPeak.max or -1, CoopDevPeak and CoopDevPeak.n or 0,
-        before, after, CoopDevPeak and CoopDevPeak.minD or -1, dv, hitV) .. ctx
+        before, after, CoopDevPeak and CoopDevPeak.minD or -1, dv, hitV) .. string.format(" closing=%.0f", T.stats.firstClosing or -1) .. ctx
 end
 if op == "hp" then
     -- the own car's parts' health (twincar stateLine: slot=health,fuel,battery;...): sum and the parts with health

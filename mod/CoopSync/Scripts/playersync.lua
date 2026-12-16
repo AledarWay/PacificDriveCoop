@@ -545,11 +545,10 @@ function TD.equipTick(c)
         append(outFile, string.format("EX\t%d\t%s\t%s", now, x.slot, x.want))
         st.equipExSent = (st.equipExSent or 0) + 1
     end
-    if target.state and TD.stateSeqApplied ~= target.stateSeq then
-        TD.stateSeqApplied = target.stateSeq
-        pcall(Twin.applyState, c, target.state)
-    end
-    if now - (TD.stateWatchMs or 0) < 1000 then return end
+    -- An ES snapshot can arrive between polls. Record repairs first so
+    -- statePending protects the changed slot while the owner processes EY.
+    local incoming = target.state and TD.stateSeqApplied ~= target.stateSeq
+    if not incoming and now - (TD.stateWatchMs or 0) < 1000 then return end
     TD.stateWatchMs = now
     t0 = os.clock()
     local okS, sc = pcall(Twin.watchState, c)
@@ -563,6 +562,10 @@ function TD.equipTick(c)
             append(outFile, string.format("EY\t%d\t%s\t%s\t%.2f", now, x.slot, x.kind, x.delta))
             st.stateEySent = (st.stateEySent or 0) + 1
         end
+    end
+    if incoming then
+        TD.stateSeqApplied = target.stateSeq
+        pcall(Twin.applyState, c, target.state)
     end
 end
 function TD.devicesBusy(car)
@@ -1867,9 +1870,9 @@ end
 -- sets the shared speed on its car too (twincar bumpGot). Either way this side's twin of the other car moves on at
 -- that speed at once (TD.kick).
 function TD.bump(twin, vel)
-    local ok, nx, ny, vc, separation = pcall(Twin.bumpTick, twin, vel)
+    local ok, nx, ny, vc, separation, closing = pcall(Twin.bumpTick, twin, vel)
     if ok and nx then
-        append(outFile, string.format("BI\t%d\t%.4f\t%.4f\t%.0f\t%.0f", M.nowMs(), nx, ny, vc, separation))
+        append(outFile, string.format("BI\t%d\t%.4f\t%.4f\t%.0f\t%.0f\t%.0f", M.nowMs(), nx, ny, vc, separation, closing))
         st.bumpSent = (st.bumpSent or 0) + 1
         TD.kickTwin(twin, nx, ny, vc)
     end
@@ -1890,7 +1893,7 @@ function TD.clearOwnCar(twin)
         if CoopSyncHitch then pcall(CoopSyncHitch.note, "own car out of the host's twin: " .. r) end
     elseif not ok then err("clear own car: " .. tostring(r)) end
 end
-function TD.kickTwin(twin, nx, ny, vc, separation)
+function TD.kickTwin(twin, nx, ny, vc, separation, closing)
     local l = twin:K2_GetActorLocation()
     local aligned, px, py = false
     -- On receipt the interpolated striker can still be short of contact.
@@ -1902,9 +1905,18 @@ function TD.kickTwin(twin, nx, ny, vc, separation)
         if own then
             local p = own:K2_GetActorLocation()
             local dx, dy = l.X - p.X, l.Y - p.Y
+            -- The receiver already has shared velocity. Carry the striker through
+            -- one 30 Hz update at closing speed so physics sees relative motion.
+            local dt = math.min(1 / 20, math.max(1 / 30, TD.frameDt or 0))
+            local travel = vc < 0 and math.min(55, math.max(0, (closing or -vc) * dt)) or 0
             local gap = dx * nx + dy * ny - separation
-            if gap > 0 and gap <= 120 and math.abs(dx * ny - dy * nx) < 100 and math.abs(l.Z - p.Z) < 150 then
-                l = { X = l.X - nx * gap, Y = l.Y - ny * gap }
+            Twin.stats.contactGap = string.format("gap=%.0f_sep=%.0f_travel=%.0f", gap, separation, travel)
+            -- At 16 m/s an 80 ms delivery gap is already 128 cm.
+            -- Admit at most 100 ms of approach beyond the legacy window.
+            local reach = math.min(150, math.max(120, (closing or 0) * 0.1))
+            if gap + travel > 0 and gap <= reach and math.abs(dx * ny - dy * nx) < 100 and math.abs(l.Z - p.Z) < 150 then
+                local step = math.min(reach + 20, gap + travel)
+                l = { X = l.X - nx * step, Y = l.Y - ny * step }
                 aligned, px, py = true, p.X, p.Y
                 st.bumpAligned = (st.bumpAligned or 0) + 1
             end
@@ -1922,8 +1934,8 @@ function TD.kicked(actor, goal)
     local age = M.nowMs() - k.at
     if age > TD.KICK_MS then TD.kick = nil return goal end
     if Sync.ref(actor) ~= k.path then return goal end
-    -- First apply the contact pose. Extrapolating before the first physics
-    -- step can add a full frame of separation (33 cm at 8.3 m/s).
+    -- Anchor the first pose to the current car position. The contact step
+    -- already includes one frame of travel, so do not project packet age too.
     if k.aligned then
         k.aligned = false
         local own = Twin.ownCar()
@@ -3972,7 +3984,7 @@ function TD.twinFrame()
     if TD.doorSnapUntil and not inGhost then pcall(TD.restoreDoorStates) end
     local now = os.clock()
     local dt = math.min(math.max(now - (TD.frameAt or now), 0), 0.1)
-    TD.frameAt = now
+    TD.frameAt, TD.frameDt = now, dt
     local list = {}
     if target.car then list[#list + 1] = { "car", localCar(), target.car } end
     if target.otherCar then list[#list + 1] = { "otherCar", Sync.deref(otherCarPath), target.otherCar } end
@@ -3986,6 +3998,9 @@ function TD.twinFrame()
         local drivenHere = TD.driving and ((which == "car" and TD.driving == "H") or (which == "otherCar" and TD.driving == "G"))
         if actor and Twin.isTwin(actor) then pcall(Twin.doorEase, actor, dt) end
         if actor and Twin.isTwin(actor) and not drivenHere then
+            -- Sample the impulse before advancing the kinematic twin. Waiting
+            -- for the next network apply can miss two physics steps.
+            TD.bump(actor, tgt.vel)
             local zero = { X = 0, Y = 0, Z = 0, Yaw = 0 }
             -- (a passenger: drawn in the past, smooth; the driver: where it is now - its own input must show at once)
             if TD.inTwin(actor) and inGhost.seat ~= 1 then
@@ -4215,10 +4230,13 @@ local function applyTick()
         elseif t[1] == "BI" then
             -- a hit seen on the other side: the shared speed on this side's car, its twin here moved on at it
             local nx, ny, vc = tonumber(t[3]), tonumber(t[4]), tonumber(t[5])
-            local ok, twinPath = pcall(Twin.bumpGot, nx, ny, vc)
+            local ok, twinPath, pushed = pcall(Twin.bumpGot, nx, ny, vc, tonumber(t[7]))
             st.bumpGot = (st.bumpGot or 0) + (ok and 1 or 0)
             local tw = ok and twinPath and Sync.deref(twinPath)
-            if tw then TD.kickTwin(tw, nx, ny, vc, tonumber(t[6])) end
+            if tw then
+                -- Keep the shared trajectory but never replay a local impact.
+                TD.kickTwin(tw, nx, ny, vc, not pushed and tonumber(t[6]), tonumber(t[7]))
+            end
         elseif t[1] == "CS" then
             -- the other player's car storages (filled into its twin here by storeTick)
             local f = {}
@@ -4420,7 +4438,6 @@ local function applyTick()
             if Twin.isTwin(car) then
                 TD.equipTick(car) ts = section("car_equip", ts)
                 TD.storeTick(car) ts = section("car_store", ts)
-                TD.bump(car, target.car.vel)
                 TD.clearOwnCar(car)
             end
             trace("carcopy", l)
@@ -4452,7 +4469,6 @@ local function applyTick()
                 if Twin.isTwin(c) then
                     TD.equipTick(c) ts = section("car_equip", ts)
                     TD.storeTick(c) ts = section("car_store", ts)
-                    TD.bump(c, target.otherCar.vel)
                 end
             end
         end
