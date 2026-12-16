@@ -165,6 +165,9 @@ This list changes with every alpha. The full log of findings is in
 
 ## For developers
 
+For two-car regression tests and the two-PC playtest checklist, see
+[Car interaction tests](games/pacific-drive/CAR-TESTS.md).
+
 ### Layout
 
 | Path | What |

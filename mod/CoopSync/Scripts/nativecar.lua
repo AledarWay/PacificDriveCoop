@@ -134,9 +134,19 @@ function M.use(car)
     local cp = Sync.ref(car)
     local cur = m.NewCarActor
     local curOk = cur and cur:IsValid()
-    if M.ctx == cp and curOk and cur:GetAddress() == car:GetAddress() then return false end
+    if M.ctx == cp and curOk and cur:GetAddress() == car:GetAddress() then
+        -- The controller can be recreated independently of the manager.
+        if ctl and ctl:IsValid() then
+            local ref = ctl.PlayerCarReference
+            if not (ref and ref:IsValid() and ref:GetAddress() == car:GetAddress()) then
+                ctl.PlayerCarReference = car
+                M.stats.rebinds = (M.stats.rebinds or 0) + 1
+            end
+        end
+        return false
+    end
     local t0 = os.clock()
-    if curOk then
+    if curOk and (not M.ctx or Sync.ref(cur) == M.ctx) then
         local op = Sync.ref(cur)
         M.doors[op] = readDoors(m)
         if M.onLeave then pcall(M.onLeave, m, cur) end
@@ -189,9 +199,9 @@ function M.info()
     local ctl = M.controller()
     local r = ctl and ctl:IsValid() and ctl.PlayerCarReference
     local same = c and r and c:IsValid() and r:IsValid() and c:GetAddress() == r:GetAddress()
-    return string.format("ctx=%s ctl_same=%s switches=%d parked=%d unparked=%d lost=%d sweeps=%d parked_cars=%d last_ms=%.1f",
+    return string.format("ctx=%s ctl_same=%s switches=%d parked=%d unparked=%d lost=%d sweeps=%d parked_cars=%d last_ms=%.1f rebinds=%d",
         c and c:IsValid() and c:GetFName():ToString() or "none", tostring(same == true), M.stats.switches, M.stats.parked,
-        M.stats.unparked, M.stats.lost, M.stats.sweeps, cars, M.stats.lastMs)
+        M.stats.unparked, M.stats.lost, M.stats.sweeps, cars, M.stats.lastMs, M.stats.rebinds or 0)
 end
 
 return M

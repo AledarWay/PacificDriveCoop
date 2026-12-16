@@ -66,6 +66,12 @@ Check that both sides reached the same zone with both cars and puppets before co
 In `local/instances/perf/<time>/perf.log`, compare the quiet and burst windows separately.
 The final field of each F record contains nested costs. Adding them to the module totals double-counts work.
 
+### Repeated vehicle handovers
+
+`carswitch` is in Quick. See [CAR-TESTS.md](games/pacific-drive/CAR-TESTS.md) for the
+network matrix and limitations. The separate `seats` fixture uses stock equipment
+for its full-car test and restores the previous Quick Start setting on return.
+
 ### Run the quick test suite (run after every change)
 ```powershell
 powershell -File mod\tools\run-all-tests.ps1 -Quick

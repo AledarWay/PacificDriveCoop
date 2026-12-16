@@ -46,33 +46,26 @@ function E($dir, [string]$pre) { Send $dir "$pre $(Get-Content "$t\cmds\car-e.lu
 $look = Get-Content "$t\cmds\twin-parts-look.lua" -Raw
 # -OnlyIfLit: no blind E when the aim missed (cars-test's own safeguard - an E on something else got the host into
 # the car and the next spot's try started seated, 2026-11-10); returns whether it actually found and tapped the door
-function TapDriver($dir, [switch]$OnlyIfLit) {
+function TapDriver($dir, $dx) {
     $h = ''
     foreach ($dz in 0, 20, -20, 40, -40) {
-        Send $dir "LOOK_OWN = false LOOK_DZ = $dz LOOK_SLOT = 'DoorsFL' $look" | Out-Null
+        Send $dir "LOOK_OWN = false LOOK_DX = $dx LOOK_DZ = $dz LOOK_SLOT = 'DoorsFL' $look" | Out-Null
         Start-Sleep -Milliseconds 500
-        $h = Send $dir "local g, n = CoopPlayers.twinModule().highlightedDoor() return tostring(n)"
+        $h = Send $dir "local T=CoopPlayers.twinModule() local g,n=T.highlightedDoor() if not g then local b,name=T.highlightedBody() if b and name=='EnterDoor' then n=1 end end return tostring(n)"
         if ($h -match "^(OK )?1\s*$") { break }
     }
-    if ($OnlyIfLit -and $h -notmatch "^(OK )?1\s*$") { return @{ ok = $false; msg = "no E (highlighted: $($h.Trim()))" } }
+    if ($h -notmatch "^(OK )?1\s*$") { return @{ ok = $false; msg = "no E (highlighted: $($h.Trim()))" } }
     Send $dir "local p = FindFirstOf('PlayerController').Pawn p['Command Interact'](p, true) Dev.after(100, function() local q = FindFirstOf('PlayerController').Pawn q['Command Interact'](q, false) end) return 'E'" | Out-Null
     @{ ok = $true; msg = "tap driver door (highlighted: $($h.Trim()))" }
-}
-# walk up to the other's car's driver door, from its known parked (home) transform - not the twin's live transform:
-# that depends on this side's twin catching up to a teleport that may have just happened, and twin doors get muted/
-# rebuilt now and then, which can shift what tw:GetTransform() answers at the exact moment asked. $home is the car's
-# own "X,Y,Z,Yaw" (CarHome); a second, different local spot as a fallback (cars-test 8b: the first aim misses now
-# and then, a slope or just camera jitter)
-function WalkToTwinDoor($dir, [string]$home, [double]$lx = 100, [double]$ly = -230) {
-    $p = $home -split ','
-    Send $dir "local X, Y, Z, Yaw = $($p[0]), $($p[1]), $($p[2]), $($p[3]) local yaw = math.rad(Yaw) local lx, ly = $lx, $ly local wx = X + lx * math.cos(yaw) - ly * math.sin(yaw) local wy = Y + lx * math.sin(yaw) + ly * math.cos(yaw) local p = FindFirstOf('PlayerController').Pawn p:K2_SetActorLocation({ X = wx, Y = wy, Z = Z + 100 }, false, {}, true) return 'there'"
 }
 function StepAwayFromOwn($dir) {
     Send $dir "local p = FindFirstOf('PlayerController').Pawn local car = CoopPlayers.twinModule().ownCar() local l, r = car:K2_GetActorLocation(), car:GetActorRightVector() p:K2_SetActorLocation({ X = l.X - r.X * 500, Y = l.Y - r.Y * 500, Z = l.Z + 80 }, false, {}, true) return 'away'"
 }
+# A posed twin door can be open with physics disabled. Compare physical angles
+# against the same 20 degree cutoff used by the game sync.
 # every readable car indicator at once: part health/fuel/battery/wear (stateLine), how many lamps are lit, and
 # which of the 5 doors are open - of the local player's OWN car, or of this side's view of the OTHER's (twin)
-$metricsFn = "local function CSW_metrics(which) local T = CoopPlayers.twinModule() local car if which == 'own' then car = T.ownCar() else for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if c:IsValid() and T.isTwin(c) then car = c end end end if not (car and car:IsValid()) then return 'NOCAR' end local cont = (which == 'own') and nil or T.twinContainer(car) local st = T.stateLine(cont) or '' local li = T.lightLine(car, cont) or '' local lit = 0 for v, h in li:gmatch('=([%d.]+)(h?)') do if tonumber(v) > 0.5 and h == '' then lit = lit + 1 end end local doors = {} for n = 1, 5 do doors[n] = (T.doorOpen(car, n) and 'T' or 'F') end return string.format('STATE[%s] LIT=%d DOORS=%s', st, lit, table.concat(doors)) end"
+$metricsFn = "local function CSW_metrics(which) local T = CoopPlayers.twinModule() local car if which == 'own' then car = T.ownCar() else for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if c:IsValid() and T.isTwin(c) then car = c end end end if not (car and car:IsValid()) then return 'NOCAR' end local cont if which == 'twin' then cont = T.twinContainer(car) if not cont then return 'NOCONTAINER' end end local st = T.stateLine(cont) or '' local li = T.lightLine(car, cont) or '' local lit = 0 for v, h in li:gmatch('=([%d.]+)(h?)') do if tonumber(v) > 0.5 and h == '' then lit = lit + 1 end end local doors = {} local k = StaticFindObject('/Script/Engine.Default__KismetMathLibrary') for n = 1,5 do local d=T.door(car,n) local rel=k:ComposeTransforms(d.MainMesh:K2_GetComponentToWorld(), k:InvertTransform(car:GetTransform())) local r=k:Quat_Rotator(rel.Rotation) doors[n]=math.max(math.abs(r.Yaw), math.abs(r.Pitch))>20 and 'T' or 'F' end return string.format('STATE[%s] LIT=%d DOORS=%s', st, lit, table.concat(doors)) end"
 function Metrics($dir, [string]$which) { Send $dir "$metricsFn return CSW_metrics('$which')" }
 function ParseLine($s) {
     $m = @{}
@@ -85,11 +78,17 @@ function ParseLine($s) {
 function StateDiff($a, $b, [double]$eps = 1.0) {
     $ma = ParseLine $a; $mb = ParseLine $b
     $bad = @()
+    if (!$ma.Count -or !$mb.Count) { return 'missing state' }
     foreach ($k in $ma.Keys) {
         if (-not $mb.ContainsKey($k)) { $bad += "$k missing on the other side"; continue }
-        for ($i = 0; $i -lt $ma[$k].Count; $i++) {
+        if ($ma[$k].Count -ne 8 -or $mb[$k].Count -ne 8) { $bad += "$k malformed"; continue }
+        for ($i = 0; $i -lt 8; $i++) {
             $x = $ma[$k][$i]; $y = $mb[$k][$i]
-            if ($x -and $y) {
+            if ($i -eq 7) {
+                if ((($x -split '\+' | Sort-Object) -join '+') -ne (($y -split '\+' | Sort-Object) -join '+')) { $bad += "$k effects $x vs $y" }
+            } elseif (!$x -or !$y) {
+                if ($x -ne $y) { $bad += "$k field $i absent on one side" }
+            } else {
                 $dx = [double]$x; $dy = [double]$y
                 if ([math]::Abs($dx - $dy) -gt $eps) { $bad += "$k`[$i]: $x vs $y" }
             }
@@ -102,10 +101,10 @@ function MetricLine($s) { if ($s -match '^(STATE\[.*\]) LIT=(\d+) DOORS=(\w+)$')
 # compares this side's OWN car readout against the other side's TWIN-of-it readout: what should be the same car
 function CompareSync($label, $ownRaw, $twinRaw) {
     $o = MetricLine $ownRaw; $w = MetricLine $twinRaw
-    $diff = StateDiff $o.state $w.state
+    $diff = @(StateDiff $o.state $w.state)
     Check "${label}: the other side's twin matches every part's health/fuel/battery/wear" ($diff.Count -eq 0) $(if ($diff.Count -eq 0) { "ok ($($o.state.Length) chars)" } else { ($diff | Select-Object -First 5) -join ' | ' })
-    Check "${label}: the other side's twin shows the same lamps lit" ($o.lit -eq $w.lit) "own lit=$($o.lit), twin lit=$($w.lit)"
-    Check "${label}: the other side's twin shows the same doors open" ($o.doors -eq $w.doors) "own doors=$($o.doors), twin doors=$($w.doors)"
+    Check "${label}: the other side's twin shows the same lamps lit" ($o.lit -ge 0 -and $o.lit -eq $w.lit) "own lit=$($o.lit), twin lit=$($w.lit)"
+    Check "${label}: the other side's twin shows the same doors open" ($o.doors -match '^[TF]{5}$' -and $o.doors -eq $w.doors) "own doors=$($o.doors), twin doors=$($w.doors)"
 }
 
 function EnterOwn($dir, $who) {
@@ -123,46 +122,86 @@ function ExitCar($dir, [string]$kind, $who) {
     "  $who STILL IN after 3 exit tries ($kind)"
 }
 function ExitOwn($dir, $who) { ExitCar $dir 'own' $who }
-function EnterOther($dir, $who, [string]$otherHome) {
-    $r = $null
-    foreach ($spot in @(100, -230), @(60, -190)) {
-        WalkToTwinDoor $dir $otherHome $spot[0] $spot[1] | Out-Null; Start-Sleep 1
-        $r = TapDriver $dir -OnlyIfLit
-        if ($r.ok) { break }
+function EnterOther($dir, $who) {
+    # twin-parts-look moves the pawn itself. Move the aim off the hinge on retry.
+    foreach ($dx in 0,-32,20) {
+        $r = TapDriver $dir $dx
+        "  $who -> other: $($r.msg)"
+        if ($r.ok) { Start-Sleep 5; if ((InCar $dir) -eq 'true') { return } }
     }
-    if (-not $r.ok) { $r = TapDriver $dir } # both spots missed: tap anyway so the check below reports it plainly
-    "  $who -> other: $($r.msg)"; Start-Sleep 5
+    "  $who did not board at any angle"
 }
 function ExitOther($dir, $who) { ExitCar $dir 'twin' $who }
 function ToggleLights($dir) { Send $dir "local m = FindFirstOf('BP_CarManager_C') m.NewCarActor:ToggleHeadlights() return 'toggled'" | Out-Null }
-function ShiftAndDrive($dir, $seconds) {
+function Test-ControllerRecovery($dir, $which, $who) {
+    $result = Send $dir "$(Twin) local ctl = CoopPlayers.nativeModule().controller() local a,b = T.ownCar(),tw if '$which' == 'twin' then a,b=b,a end if ctl.PlayerCarReference:GetAddress() ~= a:GetAddress() then return 'wrong start' end ctl.PlayerCarReference=b return tostring(ctl.PlayerCarReference:GetAddress()==b:GetAddress())"
+    Start-Sleep 1
+    $r = KV (Send $dir "return dofile('$(P $t)/cmds/car-routing.lua')")
+    Check "$who recovers wrong input reference in $which" ($result -eq 'true' -and $r.input -eq $which -and $r.seatCar -eq $which -and $r.manager -eq $which) "$result $($r.raw)"
+    if ($r.input -ne $which) { Send $dir "local n=CoopPlayers.nativeModule() n.controller().PlayerCarReference=n.manager().NewCarActor return 'restored'" | Out-Null }
+}
+function Read-Headlight($dir) {
+    $info = KV (Send $dir "return CoopPlayers.twinCtlInfo()")
+    if ($info.own_ltw -match '^([01])') { return $Matches[1] }
+    return '?'
+}
+function Test-BorrowedLights($driver,$owner,$who) {
+    $idle = Read-Headlight $driver
+    $before = Read-Headlight $owner
+    ToggleLights $driver
+    Start-Sleep 4
+    $after = Read-Headlight $owner
+    $still = Read-Headlight $driver
+    Check "$who changes borrowed headlights only" ("$before$after" -match '^(01|10)$' -and $idle -ne '?' -and $still -eq $idle) "target $before->$after idle $idle->$still"
+}
+function Test-Routing($phase, $expected, [switch]$ResetIds) {
+    foreach ($dir in $hd, $cd) {
+        $side = if ($dir -eq $hd) { 'host' } else { 'guest' }
+        $tag = if ($dir -eq $hd) { 'G' } else { 'H' }
+        $resetFlag = $ResetIds.IsPresent.ToString().ToLowerInvariant()
+        $r = KV (Send $dir "CSW_RESET = $resetFlag return dofile('$(P $t)/cmds/car-routing.lua')")
+        $wantedHooks = if ($expected -eq 'twin') { '00000' } else { '11111' }
+        Check "$phase $side owner hinge callbacks" ($r.hinges -eq $wantedHooks) $r.raw
+        Check "$phase $side stable pair" ($r.count -eq '2' -and $r.stable -eq 'true') $r.raw
+        Check "$phase $side actual attachment" ($r.seatCar -eq $expected) $r.raw
+        if ($expected -ne 'none') {
+            Check "$phase $side manager, controller and context follow seat" ($r.manager -eq $expected -and $r.input -eq $expected -and $r.context -eq $expected) $r.raw
+        }
+        $physics = if ($expected -eq 'twin') { '01' } else { '10' }
+        $driver = if ($expected -eq 'twin') { $tag } else { 'nil' }
+        Check "$phase $side physics and remote driving" ($r.physics -eq $physics -and $r.driving -eq $driver -and $r.driven_by -eq ($expected -eq 'twin').ToString()) $r.raw
+    }
+}
+function Test-DriveTarget($dir, $owner, $label) {
+    $expected = if ($owner -eq $dir) { 'own' } else { 'twin' }
+    $r = KV (Send $dir "return dofile('$(P $t)/cmds/car-routing.lua')")
+    if ($r.seatCar -ne $expected -or $r.input -ne $expected) {
+        Check "$label safe to apply throttle" $false $r.raw
+        return
+    }
+    $idle = if ($owner -eq $hd) { $cd } else { $hd }
+    $start = OwnAt $owner
+    $park = OwnAt $idle
     Send $dir "local m = FindFirstOf('BP_CarManager_C') m.CarIgnitionState = 2 m.MyCarGearBox = 0 return 'drive'" | Out-Null
     Start-Sleep 2
-    Send $dir "local ctl = FindFirstOf('BP_Controller_PlayerCar_C') local car = ctl.PlayerCarReference local t0 = os.clock() local h h = LoopInGameThreadWithDelay(1, function() local dt = os.clock() - t0 if dt > $seconds then car.UserThrottleInput = 0 car.RawThrottle = 0 car.ThrottleTarget = 0 car.ThrottleCurrent = 0 car.UserHandBrakeInput = 0 CancelDelayedAction(h) return end car.UserThrottleInput = 1.0 car.RawThrottle = 1.0 car.ThrottleTarget = 1.0 car.ThrottleCurrent = 1.0 car.UserBrakeInput = 0 car.BrakeTarget = 0 car.BrakeCurrent = 0 end) return 'driving'" | Out-Null
-    Start-Sleep ($seconds + 2)
-    Send $dir "local m = FindFirstOf('BP_CarManager_C') m.MyCarGearBox = 1 return 'park'" | Out-Null
-    Start-Sleep 2
+    "  $label " + (Send $dir "return dofile('$(P $t)/cmds/drive-controlled.lua')(225)")
+    Start-Sleep 8
+    Send $dir "FindFirstOf('BP_CarManager_C').MyCarGearBox = 1 return 'park'" | Out-Null
+    Start-Sleep 3
+    $travel = Moved $start (OwnAt $owner)
+    $drift = Moved $park (OwnAt $idle)
+    Check "$label intended car moves" ($travel -ge 300) "travel=$travel drift=$drift"
+    Check "$label other car stays parked" ($drift -le 150) "travel=$travel drift=$drift"
 }
 
-# its own car's spot (X,Y,Z,Yaw): put back here after every drive, so the next walk-up-and-tap (a fixed offset from
-# the car, like cars-test's) always finds it on the same flat ground, never wherever it got driven to or rolled on
-# a slope - the one thing that made the entries flaky on the first try (carswitch-test 2026-11-13)
-function CarHome($dir) { Send $dir "local c = CoopPlayers.twinModule().ownCar() local l, r = c:K2_GetActorLocation(), c:K2_GetActorRotation() return string.format('%.1f,%.1f,%.1f,%.2f', l.X, l.Y, l.Z, r.Yaw)" }
-# physics off for the teleport itself (the setup's own placement trick): landing with it on could bump something at
-# the destination and knock a door off (CoopPlayers.ghostInfo's bumps=1, seen live - a car's driver's door turned
-# into an EmptyDoor between phase 2 and phase 4, 2026-11-13)
-function ParkHome($dir, [string]$home) {
-    $p = $home -split ','
-    Send $dir "local c = CoopPlayers.twinModule().ownCar() c.RootComponent:SetSimulatePhysics(false) c:K2_SetActorLocationAndRotation({ X = $($p[0]), Y = $($p[1]), Z = $([double]$p[2] + 30) }, { Pitch = 0, Yaw = $($p[3]), Roll = 0 }, false, {}, true) pcall(function() c.RootComponent:SetPhysicsLinearVelocity({ X = 0, Y = 0, Z = 0 }, false, FName('None')) end) c.RootComponent:SetSimulatePhysics(true) return 'parked'" | Out-Null
+function Test-Doors($phase) {
+    foreach ($dir in $hd,$cd) {
+        $who = if ($dir -eq $hd) { 'host' } else { 'guest' }
+        $doors = Send $dir "$(Twin) local function doors(c) local a = {} for i=1,5 do local d = T.door(c,i) a[i] = d and d:GetClass():GetFName():ToString() or '-' end return table.concat(a,',') end return 'own='..doors(T.ownCar())..' twin='..doors(tw)"
+        Check "$phase $who keeps all five doors on both cars" ($doors -match '^own=(\w*Door_Base\w*,){4}\w*Door_Base\w* twin=(\w*Door_Base\w*,){4}\w*Door_Base\w*$') $doors
+    }
 }
-$hHome = CarHome $hd; $cHome = CarHome $cd
-# a car's driver's door can come up as an EmptyDoor slot - no door, no highlight, no way in there: its random spawn,
-# or knocked off along the way (cars-test's own long-known case: "the guest's car may have no driver's door"; here,
-# confirmed knocked off BETWEEN phase 2 and phase 4 by a physics bump - CoopPlayers.ghostInfo's bumps=1 - most likely
-# ParkHome's teleport landing the car on something). Checked fresh before EACH phase, not once: a door that was
-# there in phase 2 is not guaranteed to still be there in phase 4 (carswitch-test 2026-11-13: chased a phantom
-# "can't re-enter" failure here before finding this - skip that side's "other car" steps this phase instead of
-# reporting a false switching bug).
+# Record missing doors separately so an unavailable interaction cannot pass silently.
 function HasDriverDoor($dir) {
     $c = Send $dir "local T = CoopPlayers.twinModule() local d = T.door(T.ownCar(), 1) return d and d:GetClass():GetFName():ToString() or '-'"
     $c -match 'Door_Base'
@@ -174,6 +213,10 @@ if (-not $guestCanEnterHost) { "  NOTE: the host's car has no driver's door this
 
 "=== phase 1: each side in its OWN car - baseline metrics, both ways"
 EnterOwn $hd 'host'; EnterOwn $cd 'guest'
+Test-Routing 'baseline' 'own' -ResetIds
+Test-ControllerRecovery $hd own host
+Test-ControllerRecovery $cd own guest
+foreach ($dir in $hd,$cd) { Send $dir "FindFirstOf('BP_CarManager_C').MyCarGearBox = 1 return 'park'" | Out-Null }
 ToggleLights $hd; ToggleLights $cd
 Start-Sleep 3
 $h1 = Metrics $hd 'own'; $c1 = Metrics $cd 'own'
@@ -181,63 +224,69 @@ $h1w = Metrics $hd 'twin'; $c1w = Metrics $cd 'twin' # this side's view of the o
 CompareSync "phase 1, host's car" $h1 $c1w
 CompareSync "phase 1, guest's car" $c1 $h1w
 ExitOwn $hd 'host'; ExitOwn $cd 'guest'
+foreach ($dir in $hd,$cd) { if ((InCar $dir) -eq 'false') { StepAwayFromOwn $dir | Out-Null } }
+Start-Sleep 3
+Test-Doors 'own exit'
 
 "=== phase 2: each side in the OTHER's car for the first time"
-if ($hostCanEnterGuest) { EnterOther $hd 'host' $cHome }
-if ($guestCanEnterHost) { EnterOther $cd 'guest' $hHome }
+if ($hostCanEnterGuest) { EnterOther $hd 'host' }
+if ($guestCanEnterHost) { EnterOther $cd 'guest' }
 if ($hostCanEnterGuest) { $gh = Ghost $hd; Check "the host sits at the guest car's wheel" ($gh.in_ghost -eq 'G' -and $gh.seat -eq '1') $gh.raw }
 if ($guestCanEnterHost) { $gc = Ghost $cd; Check "the guest sits at the host car's wheel" ($gc.in_ghost -eq 'H' -and $gc.seat -eq '1') $gc.raw }
-# the own car's lights must not follow the driver into the other's car (cars-test item 3, from the driver's seat)
-if ($hostCanEnterGuest) { $hOwnLit0 = (MetricLine (Metrics $hd 'own')).lit; ToggleLights $hd } # toggles the OTHER's lights (the car under the seat)
-if ($guestCanEnterHost) { $cOwnLit0 = (MetricLine (Metrics $cd 'own')).lit; ToggleLights $cd }
-Start-Sleep 3
-if ($hostCanEnterGuest) { $hOwnLit1 = (MetricLine (Metrics $hd 'own')).lit; Check "toggling the other's lights from its wheel leaves the host's own car's lights alone" ($hOwnLit0 -eq $hOwnLit1) "own lit $hOwnLit0 -> $hOwnLit1" }
-if ($guestCanEnterHost) { $cOwnLit1 = (MetricLine (Metrics $cd 'own')).lit; Check "toggling the other's lights from its wheel leaves the guest's own car's lights alone" ($cOwnLit0 -eq $cOwnLit1) "own lit $cOwnLit0 -> $cOwnLit1" }
-if ($hostCanEnterGuest) { ShiftAndDrive $hd 4 }
-if ($guestCanEnterHost) { ShiftAndDrive $cd 4 }
+Test-ControllerRecovery $hd twin host
+Test-ControllerRecovery $cd twin guest
+Test-BorrowedLights $hd $cd host
+Test-BorrowedLights $cd $hd guest
+Test-Routing 'both borrowed' 'twin'
+Test-Doors 'seated in borrowed cars'
+if ($hostCanEnterGuest) { Test-DriveTarget $hd $cd 'host in guest car' }
+if ($guestCanEnterHost) { Test-DriveTarget $cd $hd 'guest in host car' }
+Test-Doors 'after driving borrowed cars'
 Start-Sleep 4 # let the state sync (checked every 1 s) catch up with the wear from driving before comparing
 if ($guestCanEnterHost) { $h2 = Metrics $hd 'own'; $c2w = Metrics $cd 'twin'; CompareSync "phase 2, host's car (guest driving it)" $h2 $c2w }
 if ($hostCanEnterGuest) { $c2 = Metrics $cd 'own'; $h2w = Metrics $hd 'twin'; CompareSync "phase 2, guest's car (host driving it)" $c2 $h2w }
 if ($hostCanEnterGuest) { ExitOther $hd 'host' }
-if ($guestCanEnterHost) { ExitOther $cd 'guest' }
-# each side parks its OWN car back home (the other side just drove it off): phase 4's walk-up-and-tap needs it
-# where it started, not wherever it rolled to or stopped askew
-ParkHome $hd $hHome; ParkHome $cd $cHome
+Test-Doors 'host just exited borrowed car'
 Start-Sleep 2
-
+$left = KV (Send $hd "return dofile('$(P $t)/cmds/car-routing.lua')")
+$stillDriving = KV (Send $cd "return dofile('$(P $t)/cmds/car-routing.lua')")
+Check 'host outside, own car still controlled remotely' ($left.seatCar -eq 'none' -and $left.physics -eq '00' -and $left.driven_by -eq 'true') $left.raw
+Check 'guest still driving host car, own physics restored' ($stillDriving.seatCar -eq 'twin' -and $stillDriving.input -eq 'twin' -and $stillDriving.physics -eq '11') $stillDriving.raw
+if ($guestCanEnterHost) { ExitOther $cd 'guest' }
+Start-Sleep 3
+Test-Routing 'both out' 'none'
+Test-Doors 'first handback'
 "=== phase 3: each side back in its OWN car - no stale wiring from the other car"
 EnterOwn $hd 'host'; EnterOwn $cd 'guest'
 Start-Sleep 2
 # the lever/key must affect THIS car again, not the one just left (the stale-reference bug this test exists for)
-$h0 = OwnAt $hd; $c0 = OwnAt $cd
-Send $hd "local m = FindFirstOf('BP_CarManager_C') m.CarIgnitionState = 2 m.MyCarGearBox = 0 return 'drive'" | Out-Null
-Send $cd "local m = FindFirstOf('BP_CarManager_C') m.CarIgnitionState = 2 m.MyCarGearBox = 0 return 'drive'" | Out-Null
-Start-Sleep 2
-Send $hd "return CoopPlayers.botInput(4, 1.0, 0, 0)" | Out-Null; Send $cd "return CoopPlayers.botInput(4, 1.0, 0, 0)" | Out-Null
-Start-Sleep 6
-$hMoved = Moved $h0 (OwnAt $hd); $cMoved = Moved $c0 (OwnAt $cd)
-Send $hd "FindFirstOf('BP_CarManager_C').MyCarGearBox = 1 return 'park'" | Out-Null
-Send $cd "FindFirstOf('BP_CarManager_C').MyCarGearBox = 1 return 'park'" | Out-Null
-Check "back in its own car, the host's drive input moves its OWN car (>= 300), not the guest's" ($hMoved -ge 300) "host's own car moved $hMoved"
-Check "back in its own car, the guest's drive input moves its OWN car (>= 300), not the host's" ($cMoved -ge 300) "guest's own car moved $cMoved"
-# the own car's lights after this re-entry should reflect phase 1's toggle, not anything bled from phase 2
+Test-Routing 'returned' 'own'
+Test-DriveTarget $hd $hd 'host after return'
+Test-DriveTarget $cd $cd 'guest after return'
+# Compare both replicas after returning to the original seats.
 $h3 = Metrics $hd 'own'; $c3 = Metrics $cd 'own'
 $h3w = Metrics $hd 'twin'; $c3w = Metrics $cd 'twin'
 CompareSync "phase 3, host's car (re-entered)" $h3 $c3w
 CompareSync "phase 3, guest's car (re-entered)" $c3 $h3w
 ExitOwn $hd 'host'; ExitOwn $cd 'guest'
-
+foreach ($dir in $hd,$cd) { if ((InCar $dir) -eq 'false') { StepAwayFromOwn $dir | Out-Null } }
+Start-Sleep 3
+Test-Doors 'second own exit'
+Start-Sleep 3
 "=== phase 4: each side in the OTHER's car a second time - no leftover twin / ghost state from phase 2"
 $hostCanEnterGuest = HasDriverDoor $cd
 $guestCanEnterHost = HasDriverDoor $hd
 if (-not $hostCanEnterGuest) { "  NOTE: the guest's car has no driver's door by now - skipping the host's entry into it" }
 if (-not $guestCanEnterHost) { "  NOTE: the host's car has no driver's door by now - skipping the guest's entry into it" }
-if ($hostCanEnterGuest) { EnterOther $hd 'host' $cHome }
-if ($guestCanEnterHost) { EnterOther $cd 'guest' $hHome }
+if ($hostCanEnterGuest) { EnterOther $hd 'host' }
+if ($guestCanEnterHost) { EnterOther $cd 'guest' }
 if ($hostCanEnterGuest) { $gh = Ghost $hd; Check "the host sits at the guest car's wheel again (not stuck in a phase-2 ghost state)" ($gh.in_ghost -eq 'G' -and $gh.seat -eq '1') $gh.raw }
 if ($guestCanEnterHost) { $gc = Ghost $cd; Check "the guest sits at the host car's wheel again" ($gc.in_ghost -eq 'H' -and $gc.seat -eq '1') $gc.raw }
-if ($hostCanEnterGuest) { ShiftAndDrive $hd 4 }
-if ($guestCanEnterHost) { ShiftAndDrive $cd 4 }
+Test-Routing 'both borrowed' 'twin'
+Test-Doors 'seated in borrowed cars'
+if ($hostCanEnterGuest) { Test-DriveTarget $hd $cd 'host in guest car' }
+if ($guestCanEnterHost) { Test-DriveTarget $cd $hd 'guest in host car' }
+Test-Doors 'after driving borrowed cars'
 Start-Sleep 4 # let the state sync (checked every 1 s) catch up with the wear from driving before comparing
 if ($guestCanEnterHost) { $h4 = Metrics $hd 'own'; $c4w = Metrics $cd 'twin'; CompareSync "phase 4, host's car (guest driving it again)" $h4 $c4w }
 if ($hostCanEnterGuest) { $c4 = Metrics $cd 'own'; $h4w = Metrics $hd 'twin'; CompareSync "phase 4, guest's car (host driving it again)" $c4 $h4w }
@@ -245,7 +294,15 @@ if ($hostCanEnterGuest) { $c4 = Metrics $cd 'own'; $h4w = Metrics $hd 'twin'; Co
 $cars = (Send $hd "local n = 0 for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if c:IsValid() and c.RootComponent and c.RootComponent:IsValid() then n = n + 1 end end return n") + '/' + (Send $cd "local n = 0 for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if c:IsValid() and c.RootComponent and c.RootComponent:IsValid() then n = n + 1 end end return n")
 Check "still exactly two cars on each side after four switches (no leaked duplicate)" ($cars -eq '2/2') "cars host/guest: $cars"
 if ($hostCanEnterGuest) { ExitOther $hd 'host' }
+Test-Doors 'host just exited borrowed car'
+Start-Sleep 2
+$left = KV (Send $hd "return dofile('$(P $t)/cmds/car-routing.lua')")
+$stillDriving = KV (Send $cd "return dofile('$(P $t)/cmds/car-routing.lua')")
+Check 'host outside, own car still controlled remotely' ($left.seatCar -eq 'none' -and $left.physics -eq '00' -and $left.driven_by -eq 'true') $left.raw
+Check 'guest still driving host car, own physics restored' ($stillDriving.seatCar -eq 'twin' -and $stillDriving.input -eq 'twin' -and $stillDriving.physics -eq '11') $stillDriving.raw
 if ($guestCanEnterHost) { ExitOther $cd 'guest' }
+Start-Sleep 3
+Test-Routing 'both out' 'none'
 
 $hr = Send $hd "return CoopPlayers.report()"; $cr = Send $cd "return CoopPlayers.report()"
 Check "no errors on either side after the whole cycle" ($hr -notmatch 'ERRORS' -and $cr -notmatch 'ERRORS') "host: $hr | guest: $cr"

@@ -17,6 +17,22 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-16 - repeated car exchange
+
+- A correct manager could mask a stale PlayerCarReference. Native.use checks the
+  controller independently and avoids saving flags under an unexpected manager car.
+  The guest's own-car lookup and seat device removal no longer fall through to the
+  host replica when the guest car cannot be resolved.
+- Driver doors disappeared on the owner's car during remote driving or handback.
+  Twin.setDriven temporarily removes the door's self-bound constraint break handler
+  during streamed motion. Weak handles restore it on the same part after 350 ms
+  of settling or at teardown. Do not reseat all owner hinges on handback. In the
+  experiment that destroyed multiple doors on both cars.
+- Twin.watchState keeps unsent small changes while locally driving a borrowed car.
+  The previous baseline advanced even when no delta went out.
+- Regression coverage in carswitch includes wrong-controller injection and snapshots
+  of the five door bindings before, during and after each exchange. See CAR-TESTS.md.
+
 ## 2026-12-16 - guest collision, wheel repair and revisit timing
 
 - Guest received momentum but sometimes had no part damage. The old network tick could

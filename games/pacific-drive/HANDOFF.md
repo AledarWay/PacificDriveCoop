@@ -1,7 +1,15 @@
-# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-16)
+# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-17)
 
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
+
+## 2026-12-17 - two-car handovers, alpha23 pending
+
+See CAR-TESTS.md for the matrix and two-PC checklist. Quick now includes carswitch.
+Final Quick 47/48. Both 75/25/1 runs and 120/40/1 passed carswitch 126/126.
+Preserve the distinction between current nextzone (23/23) and old leg-seated
+(manual import leaves extras). Investigate intermittent anomaly takeover, impacts
+during the hinge guard, first-tap door entry and borrower disconnect next.
 
 ## 2026-12-16 - alpha23 in progress, no release tag
 

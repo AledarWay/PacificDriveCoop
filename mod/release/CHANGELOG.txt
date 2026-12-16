@@ -6,6 +6,13 @@ Newest first. The installed mod's version is in files\VERSION.txt of the zip.
 
 0.1.0-alpha23 (being prepared)
 ------------------------------
+Switching cars:
+- The input controller follows the active car again if the game resets its vehicle reference.
+- Guest car lookups no longer substitute the host car while the guest car is unavailable.
+- The owner's doors are protected from false hinge breaks while the other player drives
+  and briefly while the car settles after return.
+- Small fuel and battery changes accumulate while driving a borrowed car.
+
 Parking, damage and weather:
 - Returning a borrowed car in Park keeps its parking brake engaged on the owner's side.
   A rolling handoff in Drive still carries the vehicle's velocity.

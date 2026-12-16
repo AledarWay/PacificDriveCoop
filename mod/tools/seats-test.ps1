@@ -40,7 +40,14 @@ function SeatCheck($label, [int]$hostSeat, [int]$clientSeat) {
 function Out($dir) { Send $dir "return CoopPlayers.botExitCar()" }
 function In($dir, $door) { Send $dir "return CoopPlayers.botEnterAt('$door')" }
 
-& "$t\sync-test.ps1" -KeepHost -KeepClient -Net | Select-String 'net:|network|import:|matched on client|^PASS|^FAIL|LOOT P|LOOT F'
+# This scenario needs the stock tank and battery. The reference zone has empty frames.
+$previousQuickStart = $env:COOPTEST_QUICKSTART
+try {
+    $env:COOPTEST_QUICKSTART = '0'
+    & "$t\sync-test.ps1" -KeepHost -KeepClient -Net | Select-String 'net:|network|import:|matched on client|^PASS|^FAIL|LOOT P|LOOT F'
+} finally {
+    $env:COOPTEST_QUICKSTART = $previousQuickStart
+}
 $sess = @{}; Get-Content "$inst\net-session.txt" | ForEach-Object { $k, $v = $_ -split '=', 2; $sess[$k] = $v }
 $hchan = $sess.hchan; $cchan = $sess.cchan
 "=== start sync (state + players)"

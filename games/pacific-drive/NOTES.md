@@ -4990,3 +4990,21 @@ local/dec16-final Quick 45/47. Guest worst frame gap after the second import 376
 host 471 ms, guest mod time 4.0 ms/frame. anomaly missed host movement and HDEAD
 with a 480 cm gap. seat-measure saw driver_seat_measured=nil on the host. Both
 passed unchanged in local/dec16-retry (9/9 and 2/2). Lua lint OK on 237 files.
+
+## 2026-12-17 - repeated exchange of both cars
+
+Original carswitch stopped on an effect name parsed as a number. The eighth field
+is an effect set. Also fixed the reserved PowerShell HOME parameter and an own
+container lookup falling through to the twin. First complete run reproduced
+battery drift and disappearing doors. Removing the vehicle teleport did not
+eliminate the loss. Protecting the streamed car and deferring callback restoration
+worked after immediate owner hinge reseating made it worse. See FIXED-BUGS.md.
+The old aim helper moved the player back to the same spot on both retries.
+Vary the aim along the door and accept a genuine EnterDoor highlight too.
+
+Local evidence in local/swap-quick (45/48), swap-rerun (knock, range, carswitch
+passed), swap-lag, swap-stock, swap-lag-repeat, swap-final and swap-high.
+Only use each directory's all-summary.txt to identify tests run in that batch.
+The main runner leaves previous logs for tests omitted by -Only. Verified
+the configured delay on the carswitch host relays. See CAR-TESTS.md for the
+remaining failures and limitations. No two-PC test yet.

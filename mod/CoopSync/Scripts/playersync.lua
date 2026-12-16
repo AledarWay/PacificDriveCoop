@@ -246,6 +246,14 @@ local function destroyCopies()
     if pawn and ghostLeave then pcall(ghostLeave, pawn, "car gone") end
     -- (native cars: the game's one car back on the own car before the other's goes - the manager, the input
     -- controller and the bindings would point at a car that is no more)
+    if TD.drivenBy and Twin then
+        pcall(function()
+            local own = TD.ownCarActor()
+            if own then Twin.setDriven(own, true, nil, true) end
+        end)
+        TD.drivenBy, target.drv = nil, nil
+    end
+    if TD.native and Twin then pcall(function() Twin.restoreOwnerHinges(Twin.ownCar()) end) end
     if TD.native and Native and Twin then pcall(function() Native.use(Twin.ownCar()) Native.reset() end) end
     if role == "client" and ownCar and carPath then
         st.copiesRemoved = (st.copiesRemoved or 0) + removeCopy(Sync.deref(carPath))
@@ -638,7 +646,10 @@ local function otherTag() return role == "host" and "G" or "H" end
 -- the actor standing for car <tag> on this side (real car, ghost or - guest mode - the client's puppeted copy)
 local function carForTag(tag)
     if tag == "H" then return localCar() end
-    if tag == "G" then return Sync.deref(role == "client" and ownCarPath or otherCarPath) end
+    if tag == "G" then
+        if role == "client" then return Sync.deref(ownCarPath) end
+        return Sync.deref(otherCarPath)
+    end
     return nil
 end
 local function ghostOf(tag)
@@ -1077,6 +1088,7 @@ function TD.twinDoorReconcile(tw)
 end
 function TD.nativeTick()
     if not TD.native or garage or M.stopped or not Native then return end
+    if Twin.restoreAt and os.clock() >= Twin.restoreAt then Twin.restoreOwnerHinges(TD.ownCarActor()) end
     local pawn = localPawn()
     if not pawn then return end
     local own, tw = Twin.ownCar(), ghostOf(otherTag())
@@ -3466,7 +3478,8 @@ function M.removeSeatDevice(n, own)
         append(outFile, string.format("X\t%d\tremove\t%d", M.nowMs(), n))
         return "asked the host to take the device off seat " .. n
     end
-    local car = (own and role ~= "host") and Sync.deref(ownCarPath) or localCar()
+    local car
+    if own and role ~= "host" then car = Sync.deref(ownCarPath) else car = localCar() end
     if not car then return "ERR no car" end
     local frame = SEAT_FRAME[n]
     if not frame then return "ERR seat " .. n .. " has no removable device (" .. tostring(seatDevice(car, n)) .. ")" end
@@ -4731,7 +4744,11 @@ function M.wheelInfo()
 end
 
 -- The client's own (real) car in own-car mode, the local car otherwise.
-function M.ownCarActor() return (role == "client" and ownCar) and Sync.deref(ownCarPath) or localCar() end
+function M.ownCarActor()
+    -- On the guest localCar() is the host replica, even while our car is unavailable.
+    if role == "client" and ownCar then return Sync.deref(ownCarPath) end
+    return localCar()
+end
 
 -- Own-car mode as this side sees it: player cars in the world, own car and copy positions (for the tests).
 function M.carsInfo()

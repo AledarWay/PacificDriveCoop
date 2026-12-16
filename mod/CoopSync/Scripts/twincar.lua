@@ -164,7 +164,15 @@ end
 -- while the other player drives it.
 function M.setDriven(car, on, vel, parked)
     if on and M.isTwin(car) then M.muteDoorBreak(car) end
-    if on and M.isTwin(car) then M.reseatDoors(car) end
+    if M.isTwin(car) then
+        if on then M.reseatDoors(car) end
+    elseif on then
+        -- The physics step after handback can still deliver a queued break.
+        M.restoreAt = os.clock() + 0.35
+    else
+        M.restoreAt = nil
+        M.holdOwnerHinges(car)
+    end
     for _, c in ipairs(vcsOf(car)) do
         do
             pcall(function() c:SetComponentTickEnabled(on) end)
@@ -939,8 +947,11 @@ function M.watchState(twin)
                 if (driven and math.abs(d) > STATE_EPS[kind]) or (inside == false and not OWNER_ONLY[kind] and d > STATE_EPS[kind]) then
                     out[#out + 1] = { slot = slot, kind = kind, delta = d }
                     e.statePending[slot] = os.clock()
+                    was[kind] = x
+                elseif not driven or not was[kind] then
+                    -- While driving, accumulate sub-threshold consumption until sent.
+                    was[kind] = x
                 end
-                was[kind] = x
             end
             if was.effects and not sameEffects(cur.effects, was.effects)
                 and (driven or (inside == false and effectCount(cur.effects) < effectCount(was.effects))) then
@@ -1817,6 +1828,47 @@ end
 -- parked car lost those doors, no item left; owner's alpha 18 "doors missing"). So the twin's doors lose that handler
 -- (the owner's car breaks its own doors; the equipment line takes them off the twin), and their constraints are made
 -- again when this side stops driving it (an open door would fall off).
+-- A streamed owner chassis can tear a simulated door off just by moving.
+-- Suspend only the door's own break callback for this kinematic interval.
+-- Never attach an old callback to a replacement part.
+local heldHinges = {}
+function M.holdOwnerHinges(car)
+    for n = 1, 6 do
+        local d = M.door(car, n)
+        if d then pcall(function()
+            local del = d.PhysicsConstraint.OnConstraintBroken
+            for _, b in ipairs(del:GetBindings() or {}) do
+                local o = b.Object
+                if o and o:IsValid() and o:GetAddress() == d:GetAddress() then
+                    local h = CoopNative_RefPath(Sync.ref(d))
+                    if h then
+                        local fn = b.FunctionName:ToString()
+                        del:Remove(d, fn)
+                        heldHinges[#heldHinges + 1] = { h = h, fn = fn, slot = n }
+                    end
+                end
+            end
+        end) end
+    end
+end
+function M.restoreOwnerHinges(car)
+    M.restoreAt = nil
+    for _, entry in ipairs(heldHinges) do
+        pcall(function()
+            local d = CoopNative_Get(entry.h)
+            if not d then return end
+            local pc = d.PhysicsConstraint
+            pcall(function()
+                local current = car and M.door(car, entry.slot)
+                if current and current:GetAddress() == d:GetAddress() and pc:IsBroken() then
+                    pc:SetConstrainedComponents(car.Chassis, FName("None"), d.MainMesh, FName("None"))
+                end
+            end)
+            pc.OnConstraintBroken:Add(d, entry.fn)
+        end)
+    end
+    heldHinges = {}
+end
 function M.muteDoorBreak(twin)
     for n = 1, 6 do
         local d = M.door(twin, n)

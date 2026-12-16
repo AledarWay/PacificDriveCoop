@@ -80,7 +80,7 @@ $tests = @(
     @{ name = 'cars';          quick = $true;  cmd = { & "$t\cars-test.ps1" } },
     @{ name = 'entry-spin';    quick = $true;  cmd = { & "$t\entry-spin-test.ps1" } },
     @{ name = 'audit';         quick = $true;  cmd = { & "$t\audit-test.ps1" } },
-    @{ name = 'carswitch';     quick = $false; cmd = { & "$t\carswitch-test.ps1" } },
+    @{ name = 'carswitch';     quick = $true;  cmd = { & "$t\carswitch-test.ps1" } },
     @{ name = 'f7';            quick = $true;  cmd = { & "$t\f7-test.ps1" } },
     @{ name = 'revisit';       quick = $true;  cmd = { & "$t\revisit-test.ps1" } },
     @{ name = 'journey';       quick = $false; cmd = { & "$t\journey-test.ps1" } },
