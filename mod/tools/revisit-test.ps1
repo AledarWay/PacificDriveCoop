@@ -118,10 +118,22 @@ if ((ModMs $fh) -ge 8 -or (ModMs $fc) -ge 8) {
 }
 # no long frame once the guest synced (the host froze 1-2 min on the second visit, alpha 9): hitches.log gaps after the
 # guest's last import, the arrival loads left out
-# the time of the guest's last import (N line), then the worst gap at or after it in each log (same PC clock)
+# Timestamps have one-second precision. In the guest log the arrival gap
+# can share the import timestamp even when it precedes the import by many lines.
 $gl = @(Get-Content "$cchan\hitches.log")
-$since = '99:99:99'
-foreach ($x in $gl) { $f = $x -split "`t"; if ($f[0] -eq 'N' -and $f[2] -like 'import:*') { $since = $f[1] } }
+$since = $null
+$imports = 0
+$wg = 0
+foreach ($x in $gl) {
+    $f = $x -split "`t"
+    if ($f[0] -eq 'N' -and $f[2] -like 'import:*') {
+        $since = $f[1]
+        $imports++
+        $wg = 0
+    } elseif ($f[0] -eq 'G' -and [double]$f[2] -gt $wg) {
+        $wg = [double]$f[2]
+    }
+}
 function LongAfter($chan, [string]$since) {
     $worst = 0
     foreach ($x in @(Get-Content "$chan\hitches.log")) {
@@ -130,9 +142,9 @@ function LongAfter($chan, [string]$since) {
     }
     $worst
 }
-$wh = LongAfter $hchan $since; $wg = LongAfter $cchan $since
-Check "host: no frame over 2 s after the guest's second import" ($wh -lt 2000) "worst $wh ms since $since"
-Check "guest: no frame over 2 s after its second import" ($wg -lt 2000) "worst $wg ms since $since"
+$wh = LongAfter $hchan $since
+Check "host: no frame over 2 s after the guest's second import" ($imports -ge 2 -and $wh -lt 2000) "imports=$imports worst $wh ms since $since"
+Check "guest: no frame over 2 s after its second import" ($imports -ge 2 -and $wg -lt 2000) "imports=$imports worst $wg ms since $since"
 
 "=== RESULT: $script:pass passed, $script:fail failed -> $(if ($script:fail -eq 0) { 'PASS' } else { 'FAIL' })"
 if (-not $Keep) {
