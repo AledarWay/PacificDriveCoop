@@ -45,10 +45,13 @@ Check "the guest's copy got the kick (KK)" ($cr -match 'ap_KK=1') "guest: $cr"
 "=== 3. the guest's own car drives through another one"
 "  guest: " + (Send $cd "return CoopPlayers.botEnterCar()")
 Start-Sleep 4
-$b = Kn $cd 'aim' 'KN_MIN = 300'; "  guest aimed at: $b"; $ob = Obj $b
+# The previous 12 m approach could stop at scenery before the shrub.
+# Keep the real velocity, break and host request assertions.
+$b = Kn $cd 'aim' 'KN_MIN = 300 KN_BACK = 650 KN_TRACK = true'; "  guest aimed at: $b"; $ob = Obj $b
 "  guest: " + (Send $cd "return CoopPlayers.botInput(3, 1.0, 0)")
 Start-Sleep 5
 $h = Kn $hd 'state' $ob; $c = Kn $cd 'state' $ob
+"  guest approach: " + (Send $cd "return string.format('nearest=%.0f cm', KN_NEAREST or -1)")
 $hr = Send $hd "return CoopSyncState.report()"
 Check "the guest broke it, the host's copy broke too" ($ob -and $c -ne 'standing' -and $h -ne 'standing' -and $hr -match 'req_KB=') "host: $h | guest: $c | host: $hr"
 

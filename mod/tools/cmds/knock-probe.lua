@@ -60,6 +60,18 @@ if op == "aim" then
     car:K2_SetActorLocationAndRotation({ X = l.X - dx * back, Y = l.Y - dy * back, Z = math.max(cl.Z, l.Z) + 60 },
         { Pitch = 0, Yaw = math.deg(math.atan(dy, dx)), Roll = 0 }, false, {}, true)
     car.RootComponent:SetPhysicsLinearVelocity({ X = dx * speed, Y = dy * speed, Z = 0 }, false, FName("None"))
+    if KN_TRACK then
+        local handle = CoopNative_RefPath((car:GetFullName():gsub("^%S+ ", "")))
+        local x, y, untilT = l.X, l.Y, os.clock() + 3
+        KN_NEAREST = nil
+        local loop
+        loop = LoopInGameThreadWithDelay(30, function()
+            local current = handle and CoopNative_Get(handle)
+            if not current or os.clock() > untilT then CancelDelayedAction(loop) return end
+            local p = current:K2_GetActorLocation()
+            KN_NEAREST = math.min(KN_NEAREST or math.huge, math.sqrt((p.X-x)^2 + (p.Y-y)^2))
+        end)
+    end
     return string.format("%s %.0f,%.0f", best:GetClass():GetFName():ToString(), l.X, l.Y)
 elseif op == "state" then
     local a = at(KN_CLS, KN_X, KN_Y)
