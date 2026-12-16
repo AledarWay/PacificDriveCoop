@@ -19,9 +19,11 @@ Driving and zone sync:
 - Returning to a junction starts with a fresh list of objects. Updates from an earlier visit no longer
   make the guest rebuild wrecks during the drive.
 - Braking from the guest seat in shared-car mode reaches the host's vehicle controller.
+- Repairs made to the other car are recorded before applying the owner's next update.
 - Refuelling the other car records the amount transferred before the next tank update arrives.
-- Cars now share the distance at impact to help both games register contact. A closing trunk lid
-  also checks for contact just before its closing motion was confirmed.
+- Cars now share their separation and closing speed at impact. Each game checks for a hit every
+  frame so a collision can damage both cars without waiting for the next network update.
+- A closing trunk lid also checks for contact just before its closing motion was confirmed.
 
 Zone exits:
 - When the guest drives into an exit first, the loading screen stays up while the host chooses a junction.

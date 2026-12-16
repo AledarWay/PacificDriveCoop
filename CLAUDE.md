@@ -120,7 +120,7 @@ The mod splits into a Lua half (`CoopSync`) and a C++ half (`CoopNative`). UE4SS
 - **link.lua** — network layer; wraps CoopNative's `NetSend`/`NetRecv` into named channels; delivers documents (large one-shot payloads: zone list, run descriptor, map, gates).
 - **session.lua** — session state machine (idle → lobby → host/guest role → zone → home). Driven by `CoopNative_NetSession` or a test's `control.txt`.
 - **spawnsync.lua** — host publishes the zone's actor list; guest imports it and runs cleanup jobs spread over frames.
-- **twincar.lua** — the other player's car replica: a real game car (clean spawn), kinematic, driven by the pose stream. All car workarounds live here.
+- **twincar.lua** — the other player's car replica: a real game car (clean spawn), kinematic, driven by the pose stream. The collision impulse is sampled in playersync.lua (TD.twinFrame) before moving the replica. Keep BI separation and closing speed optional on receive.
 - **playersync.lua** — puppet players, seat state, car entry/exit, own-car mode.
 - **statesync.lua** — host events (hazards, mines, loot pickups, knocked/kicked objects, fuel, ARC).
 - **lootsync.lua** — shared loot: container hooks, PUT/TAKE/MOVE requests, ACKs.

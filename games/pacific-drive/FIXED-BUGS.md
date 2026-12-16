@@ -17,6 +17,19 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-16 - guest collision, wheel repair and revisit timing
+
+- Guest received momentum but sometimes had no part damage. The old network tick could
+  miss the physics contact. Sample the impulse every frame and account for closing speed
+  when moving the remote car. If local physics already pushed the receiver, skip the
+  extra contact step. 49b48e6, collide 9/9 in eight consecutive runs and Quick.
+- The guest repaired a wheel to 175 and both sides then showed 60. A snapshot could land
+  between the change and its poll. Watch changes before applying incoming ES so pending
+  repairs survive until the owner responds. 49b48e6, twin-state 15/15.
+- A 9921 ms arrival pause appeared after the second import in the test result. The gap
+  preceded the import marker within the same second. Follow log order on the guest,
+  require two imports and retain the original limit. 5d92d1b, revisit 11/11.
+
 ## 2026-12-15 - handback in Park, trunk bounce and mismatched light samples
 
 - Returning a borrowed car released the owner's brake even in Park. TD.onDrive passes the

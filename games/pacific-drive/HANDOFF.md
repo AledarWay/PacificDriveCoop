@@ -1,7 +1,17 @@
-# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-15)
+# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-16)
 
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
+
+## 2026-12-16 - alpha23 in progress, no release tag
+
+49b48e6 covers collision timing and wheel repairs. 5d92d1b fixes the revisit check.
+0056fa5 records the guest approach to foliage. See NOTES for collision experiments.
+Latest Quick local/dec16-final passed 45/47. collide 9/9, twin-state 15/15,
+part-break 8/8, knock 3/3 and revisit 11/11. Guest worst gap after import 376 ms.
+local/dec16-retry passed anomaly 9/9 and seat-measure 2/2. Keep these intermittent
+issues open. Next investigate hazard handover, initial seat measurement and a separate
+multi-impact test. Do not treat retries as a single clean Quick run.
 
 ## 2026-12-15 - alpha23 in progress, no tag
 

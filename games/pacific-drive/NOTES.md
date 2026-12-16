@@ -4935,3 +4935,58 @@ test and its delayed callbacks. local/dec15-final passed 45/47 including range. 
 guest saw a 9921 ms frame on revisit, then 468 ms worst and 2.9 ms mod time on retry.
 collide failed on both attempts. Retry minimum separation 358/357 cm, guest gained
 703 cm/s but health stayed 2822.3. See local/dec15-retry. Lua lint 237 files OK.
+
+## 2026-12-15 - collision timing and revisit measurement
+
+The guest was moving at shared speed before its local physics saw contact. The host's
+replica of the parked car kept 2822.3 health at impact, so copying damage from that replica
+would not help. Delaying the impulse 60 ms let the guest reach 2661 cm/s. Rejected.
+BI now appends closing speed after separation. TD.kickTwin accounts for 33-50 ms of
+relative travel (55 cm max, total step capped at 170 cm) when the receiving car is pushed
+away. The simulated car still takes damage from the game. Previous BI formats remain readable.
+A network tick could miss two physics steps (local/dec15-guard-7.log). Run TD.bump in
+TD.twinFrame before follow, once per frame on the remote twin. Eight consecutive collide
+runs in local/dec15-perframe-*.log passed 9/9, including both health checks, transferred
+speed, and twin damage display. This covers the test's rear impact, not every angle or latency.
+
+local/instances/client/chan-r073549/hitches.log recorded the 9921 ms arrival gap BEFORE
+the second import, both stamped 07:38:10. Guest checks follow file order from the last
+import. Require two markers. The host still uses wall time because its log is independent.
+Replay measured host 440 ms and guest 344 ms. A later synthetic 2500 ms gap at 07:38:10
+and a missing import log both failed the check. No reduction of level load time is claimed.
+
+local/dec15-impact-quick passed 45/47. collide 9/9, revisit 11/11, guest worst gap
+350 ms. knock missed a shrub on both sides and passed 3/3 on retry. In twin-state the
+guest raised wheel health 60 -> 175, both sides then showed 60. The retry passed 15/15.
+The equip loop applied ES before watching for local changes, leaving a race between
+1 s polls. On incoming ES, poll first and send local changes. Existing pending slots
+then protect repairs against stale owner snapshots. local/dec15-repair-*.log passed
+15/15 on each of three runs. No change to damage or repair thresholds.
+
+local/dec15-repair-quick 45/47. twin-state, collide and revisit passed. The driver
+and host both saw the guest target shrub still standing at -81878,-68872. anomaly
+had a final 200 cm gap once. With a 650 cm guest approach in knock (was 1200),
+local/dec15-knock-*.log and dec15-anomaly-*.log each passed three times. The probe
+measured minimum XY distances 32, 10 and 46 cm on those approaches. Different targets,
+so this does not establish why the earlier shrub was missed. The same break and KB
+request assertions remain. No change to anomaly logic.
+
+## 2026-12-16 - first contact versus second impact
+
+local/dec15-knock-quick passed 45/47. part-break left the wreck trunk at 0/0 on both
+sides. collide showed a local 1676 cm/s impulse at 2.566, BI at 2.573, then 2629 cm/s.
+Read the pre-BI velocity before shareSpeed. When that same impulse has already pushed
+the car to shared speed, follow the shared trajectory without repeating contact.
+In dec15-impulse-6 the striker was still 127 cm short of contact. The previous window
+ended at 120 cm. Use up to 100 ms of approach (120-150 cm) and 20 cm extra step limit.
+dec15-reach-8 had three BI events. First host speed 1730, after 856, guest gain 862.
+The test instead used 4671 from a later impact for both ratios. Store the first BI's
+closing speed and sample around its timestamp, keeping the later maximum diagnostic.
+local/dec15-firsthit-1.log through -8.log passed all nine checks each. Closing speeds
+1564-1759 cm/s. The high peak in that earlier multi-impact run warrants a separate
+scenario for secondary impacts. No assumption that the first hit check covers it.
+
+local/dec16-final Quick 45/47. Guest worst frame gap after the second import 376 ms,
+host 471 ms, guest mod time 4.0 ms/frame. anomaly missed host movement and HDEAD
+with a 480 cm gap. seat-measure saw driver_seat_measured=nil on the host. Both
+passed unchanged in local/dec16-retry (9/9 and 2/2). Lua lint OK on 237 files.
