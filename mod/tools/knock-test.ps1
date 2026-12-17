@@ -32,22 +32,30 @@ $hr = Send $hd "return CoopSyncState.report()"; $cr = Send $cd "return CoopSyncS
 Check "the host broke it, the guest's copy broke too (KB)" ($oa -and $h -ne 'standing' -and $c -ne 'standing' -and $cr -match 'ap_KB=') "host: $h | guest: $c | host: $hr | guest: $cr"
 
 "=== 2. the host kicks one (the guest still on foot near: its copy swapped in)"
-# (the oak nearest the guest's player: the guest swaps in only those near it - one by the host's car 3 km off had no
-# copy there, reference saves 2026-11-14)
+# Bring the host back within foliage streaming range after its drive.
 $gp = Send $cd "local l = FindFirstOf('PlayerController').Pawn:K2_GetActorLocation() return string.format('{ X = %.0f, Y = %.0f }', l.X, l.Y)"
-$k = Kn $hd 'aim' "KN_MIN = 300 KN_SPEED = 0 KN_BACK = 2500 KN_LIKE = 'BP_IF_' KN_NEAR = $gp"; $ok = Obj $k
+Kn $hd 'aim' "KN_MIN = 300 KN_SPEED = 0 KN_BACK = 2500 KN_LIKE = 'BP_IF_' KN_NEAR = $gp"
 Send $hd "KN_NEAR = nil return 'ok'" | Out-Null
-"  host kicks: " + (Kn $hd 'kick' $ok) + " ($k)"
+Start-Sleep 2
+$ok = $null
+$nearby = Kn $cd 'nearby'
+"  candidates: $nearby"
+foreach ($k in ($nearby -split ';')) {
+    $candidate = Obj $k
+    if ($candidate -and (Kn $hd 'state' $candidate) -eq 'standing') { $ok = $candidate; break }
+}
+$kick = if ($ok) { Kn $hd 'kick' $ok } else { 'no shared target' }
+"  host kicks: $kick ($k)"
 Start-Sleep 3
 $cr = Send $cd "return CoopSyncState.report()"
-Check "the guest's copy got the kick (KK)" ($cr -match 'ap_KK=1') "guest: $cr"
+Check "the guest's copy got the kick (KK)" ($kick -eq 'kicked' -and $cr -match '\bap_KK=[1-9]') "guest: $cr"
 
 "=== 3. the guest's own car drives through another one"
 "  guest: " + (Send $cd "return CoopPlayers.botEnterCar()")
 Start-Sleep 4
-# The previous 12 m approach could stop at scenery before the shrub.
+# The 6.5 m approach sometimes stopped at scenery 5.3 m before the shrub.
 # Keep the real velocity, break and host request assertions.
-$b = Kn $cd 'aim' 'KN_MIN = 300 KN_BACK = 650 KN_TRACK = true'; "  guest aimed at: $b"; $ob = Obj $b
+$b = Kn $cd 'aim' 'KN_MIN = 300 KN_BACK = 420 KN_TRACK = true'; "  guest aimed at: $b"; $ob = Obj $b
 "  guest: " + (Send $cd "return CoopPlayers.botInput(3, 1.0, 0)")
 Start-Sleep 5
 $h = Kn $hd 'state' $ob; $c = Kn $cd 'state' $ob

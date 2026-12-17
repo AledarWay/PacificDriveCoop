@@ -5008,3 +5008,35 @@ Only use each directory's all-summary.txt to identify tests run in that batch.
 The main runner leaves previous logs for tests omitted by -Only. Verified
 the configured delay on the carswitch host relays. See CAR-TESTS.md for the
 remaining failures and limitations. No two-PC test yet.
+
+## 2026-12-17 - first-tap recovery, final driver damage and zone diagnostics
+
+Captured the missing highlight after a guest drive in local/firsttap-gap.log.
+The driver mesh had moved 78.6 cm off its root while all five callbacks were
+present. Guarding on IsBroken alone left it there. Only realign displaced
+meshes and rebuild the affected constraints. The normal open mesh can move
+about 7.6 cm. ExitDoor invoked on foot can take a door off, so the test now
+checks attachment before exiting. The initial bot entry remains for setup.
+The remaining six entries per scenario use a single highlighted tap.
+
+The owner could miss a final driver event between state polls. Flush EY/EF
+before the last DV. door-handoff.lua injects 5 and 7 points on the two different
+cars and 3 more at handback. Calling BreakConstraint directly did not give a
+physics break. Instead a weak test joint is loaded by a vertical velocity and
+sampled at 120 ms. Check the hinge, handler, gap and both health readouts after
+settling. This is a controlled fault injection, not a road collision.
+
+Anomaly handover resets the outgoing pose baseline and keeps a moving actor hot.
+The chase test uses weak handles. For legacy leg travel the global UObject scan
+counted 54 extra stripped wrecks at the origin alongside 54 live ones. Snapshot
+the world's actors through GameplayStatics and check IsActorBeingDestroyed.
+Run the session cleanup job in the leg test, including a late check for unmatched
+world items and loot containers after repairs. Late loot was zero in the last
+network run, so repeat if actual duplicated pickups are reported.
+
+knock sometimes tried kicking a tree absent on the guest or stopped 529 cm from
+the shrub. Select a shared target and use a 420 cm approach. cars previously
+commanded braking at 900 cm even when the creep comparison required 1216 cm.
+Keep the comparison and give the driver enough distance. First Quick in
+local/tap150-quick failed knock, collide and part-break. The latter two passed
+on repeat. Final Quick in local/tap150-final passed 47/48. See CAR-TESTS.md.

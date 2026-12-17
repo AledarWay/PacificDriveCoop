@@ -21,7 +21,25 @@ local function at(cls, x, y)
         end
     end
 end
-if op == "aim" then
+if op == "nearby" then
+    -- Interactive foliage is streamed locally. A kick needs a live target
+    -- in both worlds. List positions without moving the host's car.
+    local p = ownCar():K2_GetActorLocation()
+    local choices = {}
+    for _, a in ipairs(FindAllOf("BP_Crash_Complex_Foliage_Base_C") or {}) do
+        if a:IsValid() and not a.IsBroken then
+            local l, cls = a:K2_GetActorLocation(), a:GetClass():GetFName():ToString()
+            local dist = (l.X-p.X)^2 + (l.Y-p.Y)^2 + (l.Z-p.Z)^2
+            if cls:find("^BP_IF_") then
+                choices[#choices+1] = { dist, string.format("%s %.0f,%.0f", cls, l.X, l.Y) }
+            end
+        end
+    end
+    table.sort(choices, function(a,b) return a[1] < b[1] end)
+    local list = {}
+    for i=1,math.min(#choices, 15) do list[i] = choices[i][2] end
+    return #list > 0 and table.concat(list, ";") or "no foliage"
+elseif op == "aim" then
     local car = ownCar()
     local cl = car:K2_GetActorLocation()
     local best, bd

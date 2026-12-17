@@ -3,6 +3,14 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-17 - first tap and damage checks, alpha23 pending
+
+Read CAR-TESTS.md for the current results. Eight successive carswitch runs
+passed 150/150 each, including 48 single-tap entries and 16 automatic recoveries.
+Latest Quick 47/48. Late guest travel (staybehind) passed both reruns. Keep that
+intermittent failure open. Next test both PCs, including high-speed contact at
+driver change, deliberate holds and disconnect while borrowing. No release tag.
+
 ## 2026-12-17 - two-car handovers, alpha23 pending
 
 See CAR-TESTS.md for the matrix and two-PC checklist. Quick now includes carswitch.

@@ -19,13 +19,20 @@ local level = gi:GetWorld():GetFullName():gsub("^%S+ ", "") .. ":PersistentLevel
 local f = io.open(path, "wb")
 f:write(string.format("# seed=%d state=%d world=%s\n", gi.MasterSeed, gi.CurrentGameplayState, gi:GetWorld():GetFullName()))
 local n = 0
-for _, a in ipairs(FindAllOf("Actor") or {}) do
+-- Count actors through the current world. The global UObject array can still
+-- contain destroyed actors at the origin until the next garbage collection.
+local gs = StaticFindObject("/Script/Engine.Default__GameplayStatics")
+local actors = {}
+gs:GetAllActorsOfClass(gi, StaticFindObject("/Script/Engine.Actor"), actors)
+assert(#actors > 0, "empty world snapshot")
+for i = 1, #actors do
+    local a = actors[i]:get()
     if a:IsValid() and not (EInternalObjectFlags and a:HasAnyInternalFlags(EInternalObjectFlags.Unreachable)) and KSL:IsValid(a) and a:GetFullName():find(level, 1, true) and not inPool(a) then
         -- (a destroyed actor waiting for the GC passes both IsValid checks; it has no root component any more - car-census
         -- rule. Counted, the guest's import removals read as hundreds of "extra" right after the cleanup, 2026-11-05)
         local okR, root = pcall(function() local r = a.RootComponent return r and r:IsValid() and KSL:IsValid(r) end)
         local ok, loc = pcall(function() return a:K2_GetActorLocation() end)
-        if ok and loc and okR and root then
+        if ok and loc and okR and root and not a:IsActorBeingDestroyed() then
             f:write(string.format("%s\t%.0f\t%.0f\t%.0f\n", a:GetClass():GetFName():ToString(), loc.X, loc.Y, loc.Z))
             n = n + 1
         end

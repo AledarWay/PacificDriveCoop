@@ -72,6 +72,11 @@ The final field of each F record contains nested costs. Adding them to the modul
 network matrix and limitations. The separate `seats` fixture uses stock equipment
 for its full-car test and restores the previous Quick Start setting on return.
 
+The 150-check `carswitch` test sends one actual tap per highlighted entry after
+the initial setup. Keep the final damage probe last. It temporarily weakens
+the test car's hinge and overrides two module functions for a single call.
+Never run this probe against a normal play session.
+
 ### Run the quick test suite (run after every change)
 ```powershell
 powershell -File mod\tools\run-all-tests.ps1 -Quick

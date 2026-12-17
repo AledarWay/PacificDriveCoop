@@ -1320,6 +1320,7 @@ function HZ.clientApply(t)
     HZ.asked[key] = nil
     if op == "HGRANT" then
         HZ.mine[key] = true
+        HZ.sent[key] = nil -- first pose of this ownership interval is unconditional
         HZ.target[key] = nil
         local a = resolve(key)
         if a then physicsBack(a) end
@@ -1383,7 +1384,10 @@ function HZ.frame()
                 local s = HZ.sent[key]
                 if not s or dist2(s, l) + (s.Z - l.Z) ^ 2 > HZ.EPS ^ 2 then
                     send(file, line)
-                    HZ.sent[key] = l
+                    -- Actor locations returned by UE are frame-local. A continuous
+                    -- chase must keep streaming even between sparse world passes.
+                    HZ.sent[key] = { X = l.X, Y = l.Y, Z = l.Z }
+                    if role == "host" then HZ.hot[key] = t + HZ.HOT_S end
                     count("hz_pose_out")
                 end
             end
@@ -1405,6 +1409,7 @@ function HZ.frame()
                     HZ.guest[key] = nil
                     HZ.target[key] = nil
                     physicsBack(a)
+                    HZ.sent[key] = nil
                     HZ.hot[key] = t + HZ.HOT_S
                     send("host.events", "HREVOKE\t" .. key)
                     count("hz_revoke")

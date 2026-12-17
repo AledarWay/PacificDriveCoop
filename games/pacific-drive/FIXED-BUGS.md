@@ -17,6 +17,22 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-17 - first tap and damage on return
+
+- The native driver's door can open without attaching the player on the second
+  exchange. TD.driverTapTick lets native entry finish first, then completes a
+  short tap once after 800 ms if the same door, free seat, car context and
+  nearby pawn still match. Holds and walking away cancel the fallback. Parked
+  entry callbacks retain weak handles to the original car, door and component.
+- A door was present and its callback restored, but the mesh was 78.6 cm from
+  its hinge. It could not be highlighted. Checking IsBroken alone missed this.
+  Twin.alignOwnerHinges checks displacement before enabling simulation and again
+  when restoring callbacks. Only broken or displaced hinges are rebuilt.
+- TD.stopDriving drains pending driver changes before DV releases the car.
+  The final poll uses the driving role even if the manager already switched.
+  carswitch verifies distinct last-tick damage on each car plus owner damage
+  at handback. The hinge check uses a physical break on a weakened joint.
+
 ## 2026-12-16 - repeated car exchange
 
 - A correct manager could mask a stale PlayerCarReference. Native.use checks the

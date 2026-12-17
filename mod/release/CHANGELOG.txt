@@ -6,6 +6,15 @@ Newest first. The installed mod's version is in files\VERSION.txt of the zip.
 
 0.1.0-alpha23 (being prepared)
 ------------------------------
+Door interaction and handback:
+- A short tap on a free driver's door can now finish the entry automatically when
+  the first interaction only opens the door. Holding the button or walking away
+  cancels this assistance.
+- Returning a borrowed car realigns displaced hinges and sends the driver's
+  last part changes before the owner resumes simulation.
+- Moving hazards resume sending their position on a change of control.
+  Guest zone cleanup checks for late local loot before play resumes.
+
 Switching cars:
 - The input controller follows the active car again if the game resets its vehicle reference.
 - Guest car lookups no longer substitute the host car while the guest car is unavailable.

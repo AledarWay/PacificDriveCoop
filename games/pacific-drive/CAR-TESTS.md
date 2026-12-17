@@ -17,46 +17,40 @@ powershell -File mod/tools/run-all-tests.ps1 -Only seats,leg-seated,carswitch -L
 powershell -File mod/tools/run-all-tests.ps1 -Only wheel,gascap,paint,runover,anomaly,garage-radio,nextzone,garage-seat,carswitch -Lag 120,40,1
 ```
 
-| Run | Passed scenarios | Observations |
-|---|---:|---|
-| Final Quick | 47/48 | anomaly gap 157 after host takeover |
-| 75 ms, 25 ms jitter, 1% retransmission | 20/22 | seats needed stock equipment, leg-seated had extra actors and loot. interact-lag and drive-lag use their own 75/30 settings |
-| 75/25/1 repeat | 2/3 | seats 27/27 and carswitch 126/126. leg-seated still failed |
-| 120 ms, 40 ms jitter, 1% retransmission | 9/9 | Includes anomaly 9/9 and current two-car nextzone 23/23 |
+## First-tap and handback results
 
-### What the checks establish
+Eight successive carswitch runs passed **150/150 each**. Four used the local
+link, one used 75/25/1, two used 120/40/1 and one used 150/60/1. All 48 entries
+after setup succeeded with one highlighted tap. Sixteen entries used the
+automatic completion path. The bot may adjust its aim before pressing.
+Hold and walk-away checks exercise input callbacks without the native action.
 
-- **carswitch** scored 126/126 on all four runs above. Both players start in
-  their own cars, exchange, return and exchange again. Own entry uses a bot
-  command. Borrowed entry positions the pawn, aims and sends Interact, sometimes
-  twice. This does not guarantee first-tap entry. Exit uses the ExitDoor prompt.
 - The test follows two stable weak references, checks pawn attachment, manager,
   controller, context and simulation on each side, then verifies each controller
   recovers within a second after deliberate misdirection in both types of seat.
-- Only one player drives at a time. The bot applies throttle to the controller's
-  current car. At 120/40/1 the six target distances were 372, 411, 380, 396,
-  381 and 396 cm. All six idle distances rounded to zero. Minimum travel is
-  300 cm and maximum allowed drift is 150 cm. The test also checks the interval
-  after just the host exits and the guest still drives the host car.
-- Each player switches the borrowed headlights independently. Compare lamp counts,
-  door poses (>20 degrees), five door parts per car, owner hinge callbacks,
-  equipment slots, effects and seven numeric fields (tolerance 1). A kinematic
-  door may be visibly open. Its simulation flag alone cannot tell.
-- Other passing scenarios cover controls (31), radio (15), parts (13), wear
-  and repairs (15), storage (18), trunk (9), rear seats (23), contact (12),
-  collisions (9), entry stability (5) and the general cars scenario (39).
-  Numbers in parentheses are assertions per scenario.
+- Both players borrow, return and borrow again. Only one applies throttle at a
+  time. Target travel must reach 300 cm and idle drift must stay within 150 cm.
+  The host exits first while the guest continues driving the host's car.
+- Checks include independent light switching, lamp counts, door angles, hinge
+  callbacks, equipment, effects and part state. A returned driver door must
+  remain within 10 cm of its root. The test detected a 78.6 cm displacement.
+- On the second handback a probe injects different health changes before and
+  after physics transfer. Both copies must show host 40 to 35 to 32 and
+  guest 40 to 33 to 30. A weakened joint is stressed by physics. The test
+  verifies breakage and recovery. No real high-speed impact is implied.
 
-### Outstanding observations
+| Run | Result | Observations |
+|---|---:|---|
+| Final Quick | 47/48 | staybehind missed late guest travel once, then passed 7/7 twice |
+| Final extended run with -Lag 120,40,1 | 8/8 | leg-seated 10, knock 3, anomaly 9, collide 9, staybehind 7, part-break 8, cars 39, carswitch 150 |
+| Additional -Lag 150,60,1 | 150/150 | carswitch only |
 
-Legacy guest travel with leg-seated uses a manual import. On repeat, 1,033
-extra objects survived the initial cleanup and four remained after 20 seconds
-(limit two). All 218 host loot records matched but guest-only loot failed the
-check. Keep this separate from nextzone in the current two-car session.
-The anomaly takeover failure is intermittent. A passing repeat does not fix it.
-During remote driving and for 350 ms after handback the owner's door constraint
-break callback is suspended. Check real impacts during that window. The tests
-verify that handlers return, without deliberately destroying a door after exit.
+The relay setting applies to tests using relay.ps1. staybehind uses the
+separate network executable. Earlier intermittent failures in world cleanup,
+collision damage and wreck dismantling remain worth watching.
+
+Local evidence under local/tap150-* in run order: high1, quick, retry, net,
+final, final-net, seven, eight. Check each all-summary.txt for the tests run.
 
 ## Two-PC checklist
 

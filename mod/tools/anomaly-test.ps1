@@ -69,7 +69,7 @@ function CarTo($dir, [int]$back, [int]$dy = 0) {
 }
 # the hazard's own chase, scripted: toward this side's car at 300 u/s, stopping 10 m short (a real one reaching the car goes off) for $sec seconds (its AI would move it so)
 function Chase($dir, [int]$sec) {
-    Send $dir "$get if not a then return 'no hazard' end local car = FindFirstOf('BP_CarManager_C').NewCarActor local n = 0 local h h = LoopInGameThreadWithDelay(50, function() n = n + 1 if n > $($sec * 20) or not a:IsValid() then CancelDelayedAction(h) return end local l, c = a:K2_GetActorLocation(), car:K2_GetActorLocation() local dx, dy = c.X - l.X, c.Y - l.Y local d = math.sqrt(dx * dx + dy * dy) if d < 1000 then return end a:K2_SetActorLocation({ X = l.X + dx / d * 15, Y = l.Y + dy / d * 15, Z = l.Z }, false, {}, true) end) return 'chasing'"
+    Send $dir "$get if not a then return 'no hazard' end local car = FindFirstOf('BP_CarManager_C').NewCarActor local ref = assert(CoopNative_RefPath(CoopSync.ref(a))) local cr = assert(CoopNative_RefPath(CoopSync.ref(car))) local n = 0 local h h = LoopInGameThreadWithDelay(50, function() local a,car=CoopNative_Get(ref),CoopNative_Get(cr) n = n + 1 if not a or not car or n > $($sec * 20) or not a:IsValid() then CancelDelayedAction(h) return end local l, c = a:K2_GetActorLocation(), car:K2_GetActorLocation() local dx, dy = c.X - l.X, c.Y - l.Y local d = math.sqrt(dx * dx + dy * dy) if d < 1000 then return end a:K2_SetActorLocation({ X = l.X + dx / d * 15, Y = l.Y + dy / d * 15, Z = l.Z }, false, {}, true) end) return 'chasing'"
 }
 function Watch([int]$n) {
     $r = @()

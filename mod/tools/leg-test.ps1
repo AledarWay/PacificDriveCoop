@@ -111,8 +111,16 @@ if ($Scenario -eq 'seated') {
     "  client import: " + (Send $cd "$lib return table.concat({CoopSync.import('$(P $list)')}, ' | ')")
     "  client snapshot after import: " + (Snap $cd "snapshot2-after.txt")
     Start-Sleep 10
-    "  client cleanup: " + (Send $cd "return CoopSync.cleanup()")
+    # Match session.lua, including the frame after the repair pass.
+    Send $cd "LegCleanup = nil CoopSync.cleanupJob(function(ok,r) LegCleanup = (ok and 'done ' or 'error ') .. tostring(r) end) return 'started'" | Out-Null
+    $until = (Get-Date).AddSeconds(60)
+    do {
+        Start-Sleep -Milliseconds 500
+        $result = Send $cd "return LegCleanup or 'waiting'"
+    } while ($result -eq 'waiting' -and (Get-Date) -lt $until)
+    Check "guest finished zone cleanup" ($result -match '^done ') $result
     "  client snapshot after cleanup: " + (Snap $cd "snapshot2-cleanup.txt")
+    "  unmapped lootables after repair: " + (Send $cd "local out={} for _,a in ipairs(CoopSync.collect()) do if a:GetClass():GetFName():ToString():find('^BP_Lootable_') and not CoopSyncKeep[a:GetFullName()] then out[#out+1]=a:GetFName():ToString() end end return table.concat(out,',')")
     "  client loot: " + (Send $cd "return CoopSync.exportLoot('$(P $cd)/loot2.tsv')")
     $score = & "$t\sync-score.ps1" -SpawnList "$hd\spawnlist2.tsv" -HostSnap "$hd\snapshot2.txt" -ClientSnap "$cd\snapshot2-after.txt" -ExtraSnap "$cd\snapshot2-cleanup.txt" -ExtraTol 2
     $score | Select-Object -Last 2
@@ -122,7 +130,7 @@ if ($Scenario -eq 'seated') {
     Copy-Item "$cd\snapshot2-*.txt", "$cd\loot2.tsv" "$keepDir\client\coopdev" -Force
     Check "spawn replication in the new zone" (($score | Select-Object -Last 1) -eq 'PASS') (($score | Select-Object -Last 2) -join ' / ')
     $loot = & "$t\loot-score.ps1" -HostLoot "$hd\loot2.tsv" -ClientLoot "$cd\loot2.tsv" -Show 3
-    $loot | Select-Object -Last 2
+    $loot | Select-Object -Last 6
     Check "loot replication in the new zone" (($loot | Select-Object -Last 1) -eq 'LOOT PASS') (($loot | Select-Object -Last 2) -join ' / ')
     "  sync again: host " + (Send $hd "$lib CoopSyncState.start(CoopSync, 'host', '$(P $hchan)', '$(P $hd)/spawnlist2.tsv') return CoopPlayers.start(CoopSync, 'host', '$(P $hchan)')") + " | client " + (Send $cd "$lib CoopSyncState.start(CoopSync, 'client', '$(P $cchan)', '$(P $list)') return CoopPlayers.start(CoopSync, 'client', '$(P $cchan)')")
     Start-Sleep 8

@@ -125,6 +125,10 @@ windows open, and each plays on its own copy of your saves, so your real saves d
 
 You need a strong PC for this.
 
+When testing car exchanges, tap Interact once at a highlighted free driver's door.
+If it only opens, stay nearby for a moment so the entry can finish. For a missed
+entry, note whether the door highlighted and which player last drove the car.
+
 ## Reporting problems
 
 - In the game: **F7 → Debug → Collect a report**. It saves `CoopSync-report-<date>.zip` to your desktop.

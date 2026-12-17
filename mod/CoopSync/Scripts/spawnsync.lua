@@ -1341,7 +1341,30 @@ local function cleanupSteps()
     }
 end
 function M.cleanup() return runNow(cleanupSteps()) end
-function M.cleanupJob(onDone) M.runJob("cleanup", cleanupSteps(), onDone) end
+function M.cleanupJob(onDone)
+    local steps = cleanupSteps()
+    local imported, keep = lastList, CoopSyncKeep
+    -- Replacing wrecks and destroying containers can spawn loose items and
+    -- backpacks on the next physics step. Finish before live sync or player input.
+    steps[#steps + 1] = function(job)
+        if not imported or not keep or lastList ~= imported or CoopSyncKeep ~= keep then return true end
+        if not job.settle then job.settle = os.clock() + 0.25 return false end
+        if os.clock() < job.settle then return false end
+        local late = 0
+        for _, a in ipairs(M.collect()) do
+            if usable(a) and not keep[a:GetFullName()] then
+                local c = clsName(a)
+                if (c == "BP_WorldItem_C" or c:find("^BP_Lootable_")) and not M.isDerived(c) then
+                    a:K2_DestroyActor()
+                    late = late + 1
+                end
+            end
+        end
+        job.result = tostring(job.result) .. " late_loot=" .. late
+        return true
+    end
+    M.runJob("cleanup", steps, onDone)
+end
 
 -- FRotator (degrees) -> FQuat, same convention as UE4 FRotator::Quaternion()
 function M.quat(pitch, yaw, roll)
