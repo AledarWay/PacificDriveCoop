@@ -168,6 +168,7 @@ function M.setDriven(car, on, vel, parked)
         if on then M.reseatDoors(car) end
     elseif on then
         -- The physics step after handback can still deliver a queued break.
+        M.alignOwnerHinges(car)
         M.restoreAt = os.clock() + 0.35
     else
         M.restoreAt = nil
@@ -926,7 +927,7 @@ function M.applyState(twin, want)
     return n
 end
 -- The other side: numeric changes for EY; a complete status-effect set for EF (all driven changes, repairs outside).
-function M.watchState(twin)
+function M.watchState(twin, final)
     local e = equipOf[twin:GetAddress()]
     local cont = e and Sync.deref(e.cont)
     if not (cont and e.state) then return {} end
@@ -938,13 +939,13 @@ function M.watchState(twin)
     -- fuel and battery are this side's; the owner's car is a puppet meanwhile): every change goes to the owner, both
     -- ways (owner's two-games test 2026-11-14: the guest drove the host's car into things - its front right panel full
     -- red on the guest, still some white on the host).
-    local driven = inside and M.drivenHere(twin)
+    local driven = final or (inside and M.drivenHere(twin))
     for slot, cur in pairs(stateOf(cont)) do
         local was = e.state[slot]
         if was then
             for kind, x in pairs(cur.v) do
                 local d = was[kind] and (x - was[kind]) or 0
-                if (driven and math.abs(d) > STATE_EPS[kind]) or (inside == false and not OWNER_ONLY[kind] and d > STATE_EPS[kind]) then
+                if (driven and math.abs(d) > (final and 0.005 or STATE_EPS[kind])) or (inside == false and not OWNER_ONLY[kind] and d > STATE_EPS[kind]) then
                     out[#out + 1] = { slot = slot, kind = kind, delta = d }
                     e.statePending[slot] = os.clock()
                     was[kind] = x
@@ -1851,19 +1852,37 @@ function M.holdOwnerHinges(car)
         end) end
     end
 end
+function M.alignOwnerHinges(car)
+    if not car then return end
+    for _, entry in ipairs(heldHinges) do
+        pcall(function()
+            local d = CoopNative_Get(entry.h)
+            local current = M.door(car, entry.slot)
+            if not (d and current and current:GetAddress() == d:GetAddress()) then return end
+            local mesh, root, pc = d.MainMesh, d.RootComponent, d.PhysicsConstraint
+            local a, b = mesh:K2_GetComponentLocation(), root:K2_GetComponentLocation()
+            local gap2 = (a.X-b.X)^2 + (a.Y-b.Y)^2 + (a.Z-b.Z)^2
+            -- A streamed door can sit 79 cm away even when IsBroken is false.
+            -- Only rebuild a displaced or broken hinge, never all owner joints.
+            if gap2 > 10^2 then
+                local w = root:K2_GetComponentToWorld()
+                mesh:K2_SetWorldLocationAndRotation(w.Translation, KML:Quat_Rotator(w.Rotation), false, {}, true)
+                M.stats.hingesAligned = (M.stats.hingesAligned or 0) + 1
+            end
+            if gap2 > 10^2 or pc:IsBroken() then
+                pc:SetConstrainedComponents(car.Chassis, FName("None"), mesh, FName("None"))
+            end
+        end)
+    end
+end
 function M.restoreOwnerHinges(car)
     M.restoreAt = nil
+    M.alignOwnerHinges(car)
     for _, entry in ipairs(heldHinges) do
         pcall(function()
             local d = CoopNative_Get(entry.h)
             if not d then return end
             local pc = d.PhysicsConstraint
-            pcall(function()
-                local current = car and M.door(car, entry.slot)
-                if current and current:GetAddress() == d:GetAddress() and pc:IsBroken() then
-                    pc:SetConstrainedComponents(car.Chassis, FName("None"), d.MainMesh, FName("None"))
-                end
-            end)
             pc.OnConstraintBroken:Add(d, entry.fn)
         end)
     end
@@ -2201,7 +2220,7 @@ end
 -- taking off / putting on. Now only their E handlers (open, get in) are parked while the seat is taken and put back
 -- once it is free; the highlight and the part's own interactive spot (taking the door off) stay.
 M.PARK_SLOT_SPOT = false
-local parkedEntry = {} -- actor address -> { actor, list of { hc, del, obj, fn } }
+local parkedEntry = {} -- paths index weak handles, never retain a door or highlight across frames
 local function entryActors(car, n)
     local r = {}
     local d = M.door(car, n)
@@ -2227,10 +2246,16 @@ function M.parkEntry(car, n, park)
     if not (car and car:IsValid()) then return 0 end
     HCC = HCC or SFO("/Script/PenDriverPro.HighlightComponent")
     local done = 0
+    for k, p in pairs(parkedEntry) do
+        if not CoopNative_Get(p.actor) or not CoopNative_Get(p.car) then parkedEntry[k] = nil end
+    end
     if park then
+        local vehicle = CoopNative_RefPath(Sync.ref(car))
+        if not vehicle then return 0 end
         for _, e in ipairs(entryActors(car, n)) do
-            local key = e.a:GetAddress()
-            if not parkedEntry[key] then
+            local path = Sync.ref(e.a)
+            local actor = CoopNative_RefPath(path)
+            if actor and not parkedEntry[path] then
                 local list = {}
                 local comps = e.a:K2_GetComponentsByClass(HCC)
                 for i = 1, #comps do
@@ -2239,25 +2264,29 @@ function M.parkEntry(car, n, park)
                         pcall(function()
                             for _, b in ipairs(hc[dn]:GetBindings() or {}) do
                                 local o = b.Object
-                                if o and o:IsValid() and o:GetAddress() == key then
-                                    local fn = b.FunctionName
-                                    hc[dn]:Remove(o, fn)
-                                    list[#list + 1] = { hc = hc, del = dn, obj = o, fn = fn:ToString() }
+                                if o and o:IsValid() and o:GetAddress() == e.a:GetAddress() then
+                                    local handle = CoopNative_RefPath(Sync.ref(hc))
+                                    if handle then
+                                        local fn = b.FunctionName
+                                        hc[dn]:Remove(o, fn)
+                                        list[#list + 1] = { hc = handle, del = dn, fn = fn:ToString() }
+                                    end
                                 end
                             end
                         end)
                     end
                 end
-                parkedEntry[key] = { actor = e.a, list = list, car = car:GetAddress() }
+                parkedEntry[path] = { actor = actor, list = list, car = vehicle }
                 done = done + #list
             end
         end
     else
         for key, p in pairs(parkedEntry) do
-            if p.car == car:GetAddress() then
+            local vehicle, actor = CoopNative_Get(p.car), CoopNative_Get(p.actor)
+            if vehicle and actor and vehicle:GetAddress() == car:GetAddress() then
                 for _, b in ipairs(p.list) do
-                    pcall(function() if b.hc:IsValid() and b.obj:IsValid() then b.hc[b.del]:Add(b.obj, b.fn) end end)
-                    done = done + 1
+                    local hc = CoopNative_Get(b.hc)
+                    if hc and pcall(function() hc[b.del]:Add(actor, b.fn) end) then done = done + 1 end
                 end
                 parkedEntry[key] = nil
             end

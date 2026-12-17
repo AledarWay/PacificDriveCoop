@@ -34,9 +34,15 @@ for i=1,5 do
         end
     end)
 end
+local gap = -1
+pcall(function()
+    local d = T.door(own, 1)
+    local a, b = d.MainMesh:K2_GetComponentLocation(), d.RootComponent:K2_GetComponentLocation()
+    gap = math.sqrt((a.X-b.X)^2 + (a.Y-b.Y)^2 + (a.Z-b.Z)^2)
+end)
 local pawn = FindFirstOf("PlayerController").Pawn
 local m, ctl = N.manager(), N.controller()
 local function sim(c) return c.RootComponent:IsSimulatingPhysics(FName("None")) and 1 or 0 end
-return string.format("count=%d stable=%s seatCar=%s manager=%s input=%s context=%s physics=%d%d gear=%s hinges=%s %s",
+return string.format("count=%d stable=%s seatCar=%s manager=%s input=%s context=%s physics=%d%d gear=%s hinges=%s gap=%.1f aligned=%d %s",
     count, tostring(stable), which(N.carOf(pawn:GetAttachParentActor())), which(m.NewCarActor),
-    which(ctl.PlayerCarReference), which(S.deref(N.ctx)), sim(own), sim(twin), tostring(m.MyCarGearBox), table.concat(hooks), P.driveInfo())
+    which(ctl.PlayerCarReference), which(S.deref(N.ctx)), sim(own), sim(twin), tostring(m.MyCarGearBox), table.concat(hooks), gap, T.stats.hingesAligned or 0, P.driveInfo())

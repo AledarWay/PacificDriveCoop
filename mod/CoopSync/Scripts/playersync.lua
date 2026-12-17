@@ -558,8 +558,15 @@ function TD.equipTick(c)
     local incoming = target.state and TD.stateSeqApplied ~= target.stateSeq
     if not incoming and now - (TD.stateWatchMs or 0) < 1000 then return end
     TD.stateWatchMs = now
-    t0 = os.clock()
-    local okS, sc = pcall(Twin.watchState, c)
+    TD.sendStateChanges(c, now, false)
+    if incoming then
+        TD.stateSeqApplied = target.stateSeq
+        pcall(Twin.applyState, c, target.state)
+    end
+end
+function TD.sendStateChanges(c, now, final)
+    local t0 = os.clock()
+    local okS, sc = pcall(Twin.watchState, c, final)
     TD.prof("eq_state", t0)
     if not okS then return end
     for _, x in ipairs(sc) do
@@ -570,10 +577,6 @@ function TD.equipTick(c)
             append(outFile, string.format("EY\t%d\t%s\t%s\t%.2f", now, x.slot, x.kind, x.delta))
             st.stateEySent = (st.stateEySent or 0) + 1
         end
-    end
-    if incoming then
-        TD.stateSeqApplied = target.stateSeq
-        pcall(Twin.applyState, c, target.state)
     end
 end
 function TD.devicesBusy(car)
@@ -804,7 +807,8 @@ function TD.seatFreeForMe(tag, n)
     -- host's trunk - the tap tried to get in there and failed before the toggle was sent)
     if not SEAT_DOOR[n] then return false, "trunk" end
     if seatTakenByOther(tag, n) then return false, "player" end
-    local busy = tag == "H" and target.busyH or target.busyG
+    local busy
+    if tag == "H" then busy = target.busyH else busy = target.busyG end
     if busy and busy:find(tostring(n), 1, true) then return false, "device" end
     return true
 end
@@ -869,7 +873,7 @@ function TD.ownEnter(pawn, n)
     local now = M.nowMs()
     local empty = not door and Twin.door(own, n) -- (the doorway's EmptyDoor: the walk in by it - TD.twinEnter)
     TD.ownSeat = { n = n, since = now, door = door and Sync.ref(door) or nil, empty = empty and Sync.ref(empty) or nil, enterAt = now + TD.ENTRY_STEP_MS, shutAt = door and (now + TD.ENTRY_SHUT_MS) or nil }
-    st.ownBackEntries = (st.ownBackEntries or 0) + 1
+    if n ~= 1 then st.ownBackEntries = (st.ownBackEntries or 0) + 1 end
     return true
 end
 -- the own car's back door the player aims at (3 / 4), else nil
@@ -1236,6 +1240,8 @@ function TD.stopDriving()
     if CoopSyncAudit then CoopSyncAudit.event("drive", "stop tag=" .. tag) end
     local g = ghostOf(tag)
     if g and Twin.isTwin(g) then
+        -- Drain damage before the final DV, even if the manager already switched back.
+        pcall(TD.sendStateChanges, g, M.nowMs(), true)
         local v = g:GetVelocity()
         append(outFile, string.format("DV\t%d\t%s\t0\t%s\t%.1f\t%.1f\t%.1f", M.nowMs(), tag, xform(g), v.X, v.Y, v.Z))
         Twin.setDriven(g, false)
@@ -1481,7 +1487,40 @@ end
 -- The own car is the context: its door flags follow its doors (open = the door simulates), but not within
 -- TD.DOOR_E_MS of the player's E (its own door opening / shutting writes them) - a flag the twin's door wrote while a
 -- switch was under way stayed "open" (the dash, the door spots; cars-test: RL "open" after riding in the other's car).
+-- Both players can be in each other's car. Use our real door state
+-- during its call and restore the active twin's manager flag before returning.
+function TD.applyOwnDoor(car, n, op, retry)
+    if not TD.native or n ~= 1 then return Twin.setDoor(car, n, op) end
+    local m = Native.manager()
+    local current = m and m.NewCarActor
+    local borrowed = current and current:IsValid() and Twin.isTwin(current)
+    local open = Twin.doorOpen(car, n)
+    if op == "toggle" then op = open and "shut" or "open" end
+    TD.retryShut = nil
+    if not retry and op == "shut" and open then
+        local door = TD.realDoor(car, n)
+        local h = door and CoopNative_RefPath(Sync.ref(door))
+        if h then TD.retryShut = { handle = h, at = M.nowMs() + 750 } end
+    end
+    if not borrowed then return Twin.setDoor(car, n, op) end
+    local flag = TD.readDoorStates(m)[0]
+    if flag == nil then return Twin.setDoor(car, n, op) end
+    if flag ~= open then m:SetDoorState(0, open) end
+    local ok, r = pcall(Twin.setDoor, car, n, op)
+    if TD.readDoorStates(m)[0] ~= flag then m:SetDoorState(0, flag) end
+    return ok and r or "failed"
+end
 function TD.ownDoorFlags(own)
+    local pending = TD.retryShut
+    if pending and M.nowMs() >= pending.at then
+        TD.retryShut = nil
+        local door = CoopNative_Get(pending.handle)
+        local current = own and TD.realDoor(own, 1)
+        if current and door and current:GetAddress() == door:GetAddress()
+            and (TD.lastInteractMs or 0) < pending.at - 750 and Twin.doorOpen(own, 1) then
+            TD.applyOwnDoor(own, 1, "shut", true)
+        end
+    end
     if not own or not Native.ctx or Native.ctx ~= Sync.ref(own) then return end
     local now = M.nowMs()
     if now - (TD.ownFlagsAt or 0) < 500 or now - (TD.lastInteractMs or -1e9) < TD.DOOR_E_MS then return end
@@ -1523,8 +1562,53 @@ end
 
 -- every apply tick: a held E (door only), the entry's second step, the door shut after the entry
 TD.SHUT_PRESS_MS = 400
+-- Native entry has priority. Some door highlights only open the door after
+-- a handback. Complete one short tap once, after the attachment grace period.
+function M.driverDoorAimed()
+    local hm = (CoopSyncFirst or FindFirstOf)("BP_HighlightManager_C")
+    local h = hm and hm.CurrentHighlight
+    local actor = h and h:IsValid() and h:GetOwner()
+    local car = actor and actor:IsValid() and Native.carOf(actor)
+    if not car or TD.doorOfHighlight(car, h, actor) ~= 1 then return nil end
+    local own = Twin.ownCar()
+    if own and own:GetAddress() == car:GetAddress() then return "own", car end
+    local tw = ghostOf(otherTag())
+    if tw and Twin.isTwin(tw) and tw:GetAddress() == car:GetAddress() then return "twin", car end
+end
+function TD.driverTapTick(now)
+    local tap = TD.driverTap
+    if not tap then return end
+    local pawn = localPawn()
+    if inGhost or not pawn or Sync.parentOf(pawn) or TD.ownSeat or TD.seatNow
+        or now - tap.ms > 1600 or not TD.native or garage then
+        TD.driverTap = nil
+        return
+    end
+    if not tap.at or now < tap.at then return end
+    if TD.aimed and TD.aimed.n ~= 1 then TD.driverTap = nil return end
+    TD.driverTap = nil
+    local g
+    if tap.own then g = Twin.ownCar() else g = ghostOf(tap.tag) end
+    if not (g and Native.ctx == Sync.ref(g)) then return end
+    if tap.own then
+        if Twin.isTwin(g) or seatTakenByOther(myTag(), 1) then return end
+    elseif not Twin.isTwin(g) or not TD.seatFreeForMe(tap.tag, 1) then return end
+    local door = TD.realDoor(g, 1)
+    local original = CoopNative_Get(tap.handle)
+    if not (door and original and original:GetAddress() == door:GetAddress()) then return end
+    local p, d = pawn:K2_GetActorLocation(), door:K2_GetActorLocation()
+    if (p.X-d.X)^2 + (p.Y-d.Y)^2 + (p.Z-d.Z)^2 > 330^2
+        or (p.X-tap.x)^2 + (p.Y-tap.y)^2 > 80^2 then return end
+    local entered
+    if tap.own then entered = TD.ownEnter(pawn, 1)
+    else entered = TD.twinEnter(pawn, g, tap.tag, 1) end
+    if entered then
+        st.driverTapRecovered = (st.driverTapRecovered or 0) + 1
+    end
+end
 function TD.doorTick()
     local now = M.nowMs()
+    if TD.driverTap then TD.driverTapTick(now) end
     local sp = TD.shutPress
     if sp and now >= sp.at then
         TD.shutPress = nil
@@ -1706,6 +1790,7 @@ end
 function TD.onHighlightPress(isPress)
     st.highlightPresses = (st.highlightPresses or 0) + 1
     if M.stopped or isPress ~= true or inGhost then return end
+    TD.driverTap = nil
     -- (an empty back doorway: a tap there gets in - TD.ownEnter / TD.twinEnter, through the doorway)
     if not TD.seatNow and not Sync.parentOf(localPawn()) then
         local dw = TD.lookedAtDoorway()
@@ -1730,6 +1815,20 @@ function TD.onHighlightPress(isPress)
         -- (a back door of the own car: its seat, TD.ownEnter)
         local on = TD.ownBackDoorAimed()
         if on then TD.doorPress = { own = true, tag = myTag(), n = on, ms = M.nowMs() } return end
+        local pawn = localPawn()
+        if not garage and pawn and not Sync.parentOf(pawn) and not TD.seatNow then
+            local which, car = M.driverDoorAimed()
+            local own = which == "own"
+            if car and ((own and not seatTakenByOther(myTag(), 1)) or
+                (not own and TD.seatFreeForMe(otherTag(), 1))) then
+                local door = TD.realDoor(car, 1)
+                local handle = door and CoopNative_RefPath(Sync.ref(door))
+                if handle then
+                    local p = pawn:K2_GetActorLocation()
+                    TD.driverTap = { own = own, tag = own and myTag() or otherTag(), handle = handle, x = p.X, y = p.Y, ms = M.nowMs() }
+                end
+            end
+        end
         local tn = TD.aimed and TD.aimed.n
         -- (the aim now: the other's car lit, or its open door looked at - a stale aim sent the guest's E at its own empty
         -- doorway to the host's back door, which opened; backseat-test 2026-11-11)
@@ -2420,7 +2519,7 @@ function M.nativeInfo()
     return Native.info() .. " aimed=" .. tostring(TD.aimed and TD.aimed.n) .. " ctx_switches=" .. (st.ctxSwitches or 0) ..
         " native_doors_sent=" .. (st.nativeDoorsSent or 0) .. " last_native_door=" .. tostring(st.lastNativeDoor) ..
         " doors_local=" .. table.concat(loc, ",") .. " shut_here=" .. (st.twinDoorsShutHere or 0) .. " opened_here=" .. (st.twinDoorsOpenedHere or 0) .. " posed_again=" .. (st.twinDoorsPosed or 0) .. " shut_press=" .. (st.shutPressSent or 0) .. " flags_followed=" .. (st.doorFlagsFollowed or 0) .. " exit_doors_shut=" .. (st.exitDoorsShut or 0) ..
-        " driving=" .. tostring(TD.driving) .. " driven_by=" .. tostring(TD.drivenBy) .. " lost_list=" .. table.concat(Native.lostList or {}, ";") .. " slots_fixed=" .. tostring(CoopSyncSlotHook and CoopSyncSlotHook.fixed) .. " reach_denied=" .. tostring(CoopSyncReachHook and CoopSyncReachHook.denied)
+        " pending_tap=" .. tostring(TD.driverTap ~= nil) .. " recovered_taps=" .. tostring(st.driverTapRecovered or 0) .. " driving=" .. tostring(TD.driving) .. " driven_by=" .. tostring(TD.drivenBy) .. " lost_list=" .. table.concat(Native.lostList or {}, ";") .. " slots_fixed=" .. tostring(CoopSyncSlotHook and CoopSyncSlotHook.fixed) .. " reach_denied=" .. tostring(CoopSyncReachHook and CoopSyncReachHook.denied)
 end
 function M.doorSnapInfo() return string.format("snap=%s until=%s back=%d", tostring(TD.doorSnap ~= nil), tostring(TD.doorSnapUntil), st.doorStatesBack or 0) end
 -- (sendTick: the character let go of the twin in its exit - the manager back to the own car, the rest as a leave)
@@ -2485,6 +2584,11 @@ local function onPawnInput(what, v)
     -- door of the other's car: the mod starts the game's entry there)
     if TD.native and (what == "interact" or what == "carInteract") then
         if v == true then TD.lastInteractMs = M.nowMs() end
+        if what == "interact" and v ~= true and TD.driverTap and not TD.driverTap.at then
+            local now = M.nowMs()
+            if now - TD.driverTap.ms < TD.HOLD_MS then TD.driverTap.at = now + 800
+            else TD.driverTap = nil end
+        end
         if what == "interact" and v ~= true and TD.doorPress then
             local press, pawn = TD.doorPress, localPawn()
             TD.doorPress = nil
@@ -2569,10 +2673,11 @@ end
 TD.parkSt = {}
 function TD.entryPark(car, park)
     if not (car and car:IsValid()) then return end
-    local key, now = car:GetAddress(), M.nowMs()
+    local key, now = Sync.ref(car), M.nowMs()
     local p = TD.parkSt[key]
-    if p and p.on == park and now - p.at < 1000 then return end
-    TD.parkSt[key] = { on = park, at = now }
+    if p and p.on == park and now - p.at < 1000 and CoopNative_Get(p.handle) then return end
+    local h = CoopNative_RefPath(key)
+    if h then TD.parkSt[key] = { on = park, at = now, handle = h } end
     pcall(Twin.parkEntry, car, 1, park)
 end
 local function doorBlocked(door)
@@ -4185,7 +4290,7 @@ local function applyTick()
                 pcall(Native.use, car)
                 TD.ownCtxUntil = M.nowMs() + TD.DR_CTX_MS
             end
-            local r = car and Twin.setDoor(car, tonumber(t[3]) or 0, t[4] or "toggle") or "no car"
+            local r = car and TD.applyOwnDoor(car, tonumber(t[3]) or 0, t[4] or "toggle") or "no car"
             TD.logDoor("d", t[3], r)
             st.doorsDone = (st.doorsDone or 0) + 1
             st.lastDoorDone = tostring(t[3]) .. ":" .. tostring(r)
@@ -4908,6 +5013,7 @@ function M.start(syncModule, r, channelDir, opts)
     hist, clockOff, puppetOff = {}, nil, nil
     TD.RUN.knock = nil
     TD.carHist, TD.carOff = { car = {}, otherCar = {}, drv = {} }, {}
+    TD.driverTap, TD.retryShut, TD.parkSt = nil, nil, {}
     TD.driving, TD.drivenBy, target.drv = nil, nil, nil
     TD.catSlot = {}
     -- nothing of an earlier start's cars: in the garage after a run the last C line of the host's car (zone

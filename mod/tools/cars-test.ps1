@@ -272,7 +272,9 @@ $creep0 = OwnAt $hd; Start-Sleep 3; $creep = Moved $creep0 (OwnAt $hd)
 $before = OwnAt $hd
 # (native cars: the pedals go to the car the game's car input controller drives - the twin while the guest sits at its
 # wheel; its input fields every frame, as the player's keys make them. This side simulates it, the host's car follows)
-"  guest drives: " + (Send $cd "return dofile('C:/PacificDriveCoop/mod/tools/cmds/drive-controlled.lua')(900)")
+# Do not command braking before the distance required by the creep comparison.
+$driveLimit = [math]::Min(1350, [math]::Max(900, 300 + 2 * $creep))
+"  guest drives: " + (Send $cd "return dofile('C:/PacificDriveCoop/mod/tools/cmds/drive-controlled.lua')($driveLimit)")
 Start-Sleep 9
 $moved = Moved $before (OwnAt $hd)
 Check "the host's car drove on the guest's input (>= 300 more than it crept by itself)" ($moved -ge 300 + 2 * $creep) "moved $moved (crept $creep in 3 s before) | host: $(Send $hd 'return CoopPlayers.wheelInfo()')"
