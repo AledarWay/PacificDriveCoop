@@ -9,7 +9,8 @@ Quick 47/49. Knock and collide passed on rerun. Both orders of travel passed.
 30 successive host-first tests passed, including 15 with the guest trigger disabled.
 For the two-PC test let the host leave first, wait in the old zone, then drive
 through the gate in the guest's own car. Check for one load, both players and
-both cars. Try a fast pass too. The fallback samples position every half second.
+both cars. Try a fast pass too. Frame checks now cover fast passes. Eight fast runs passed.
+Quick 45/49, then knock, twin-radio, seat-measure and cars passed separately.
 
 ## 2026-12-17 - first tap and damage checks, alpha23 pending
 

@@ -5062,3 +5062,12 @@ in the imported host flags. Log the event, menu or volume path and car position.
 The final series passed 30/30 including one return to Wilderness_Forest_12.
 The test moves the car into the box. A fast crossing between polls when the
 native event is also missing still needs a live check.
+
+## 2026-12-18 - high-speed exit
+
+Four staybehind-fast (11/11) and four staybehind-fast-silent (13/13) passed.
+The test uses overlap-only chassis responses to avoid scenery impacts and
+measures at least 180 km/h on approach. Full collision and Steam need live QA.
+One baseline miss had a trace gap. Do not call SetParkingBrakeActive or Wake
+to launch the car (guest crash). One host launch also aborted before testing.
+The sweep skips gaps above 300 ms and moves above 25 m to limit false exits.

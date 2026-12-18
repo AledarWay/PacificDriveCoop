@@ -7,6 +7,8 @@ Newest first. The installed mod's version is in files\VERSION.txt of the zip.
 0.1.0-alpha23 (being prepared)
 ------------------------------
 Zone travel:
+- Fast late arrivals can cross an exit between position checks. The guest now
+  checks the path of their own car each frame after the host advances.
 - A guest who stays behind can now follow the host through an active exit in
   their own car even when the game misses the gate event. The previous zone
   keeps its own gate settings while the guest is there.

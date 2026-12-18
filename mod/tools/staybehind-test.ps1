@@ -6,7 +6,7 @@
 #   2. the host drives into the exit gate and picks a junction, the guest stays: the guest's sync stops there, the
 #      guest lives on (no crash) in the old zone;
 #   3. the guest drives into the gate later: it follows the host to its zone, both see each other there.
-param([switch]$SilentGate, [switch]$Keep, [int]$Port = 47851, [string]$Save = "C:\PacificDriveCoop\local\advsave\odsave9.sav")
+param([switch]$Fast, [switch]$SilentGate, [switch]$Keep, [int]$Port = 47851, [string]$Save = "C:\PacificDriveCoop\local\advsave\odsave9.sav")
 $root = "C:\PacificDriveCoop"; $t = "$root\mod\tools"; $inst = "$root\local\instances"
 $hd = "$inst\host\coopdev"; $cd = "$inst\client\coopdev"
 $run = "Run = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/runsync.lua')"
@@ -105,9 +105,19 @@ if ($SilentGate) {
     $mute = Send $cd "for _,e in ipairs(FindAllOf('BP_LevelTransition_EnterExit_C') or {}) do if e:IsValid() and e:GetFName():ToString() == '$gate' and e.ExitActive then local b=e.Collision_Exit b:SetCollisionEnabled(0) return tostring(b:GetCollisionEnabled()) end end return 'missing'"
     Check "guest active exit volume has no collision" ($mute -eq '0') $mute
 }
-"  guest: " + (DriveInto $cd $gate)
+if ($Fast) {
+    Set-Content "$inst/fast-trace.txt" "" -Encoding ascii
+    $launch = Send $cd "return dofile('C:/PacificDriveCoop/mod/tools/cmds/exit-fast.lua')('$gate')"
+    Check "guest prepared outside gate" ($launch -match '^target=5500 ') $launch
+} else {
+    "  guest: " + (DriveInto $cd $gate)
+}
 $c = WaitFor $cchan { param($s) [int](($s.exitmap -split '/')[1]) -gt $before.exits } 20
 $entered = (ExitMap $cchan).exits -gt $before.exits
+if ($Fast) {
+    $samples = @(Get-Content "$inst/fast-trace.txt" | Where-Object { $_ -match 'along=(-?\d+) z=-?\d+ speed=(\d+)' -and [Math]::Abs([int]$Matches[1]) -lt 900 -and [int]$Matches[2] -ge 5000 })
+    Check "measured at least 180 km/h approaching the exit" ($samples.Count -gt 0) ($samples -join ' | ')
+}
 Check "guest detected the late exit" $entered $c.raw
 if ($entered) {
     $c = WaitFor $cchan { param($s) $s.state -eq 'playing' -and $s.world -eq $h.world } 480

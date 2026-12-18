@@ -636,22 +636,41 @@ local function playerMenuOpen()
     end
     return false
 end
+-- Clip the motion segment against the three slabs of the gate in box space.
+local function crossesExit(a, b, e)
+    local first, last = 0, 1
+    for _, axis in ipairs({ "X", "Y", "Z" }) do
+        local p, d, h = a[axis], b[axis] - a[axis], e[axis]
+        if d == 0 then
+            if math.abs(p) > h then return false end
+        else
+            local u, v = (-h - p) / d, (h - p) / d
+            first, last = math.max(first, math.min(u, v)), math.min(last, math.max(u, v))
+            if first > last then return false end
+        end
+    end
+    return true
+end
 -- the car inside a level transition's exit volume (the garage exit's drive-through, a zone exit gate)
-local function carInExit(ex, car, margin)
+local function carInExit(ex, car, margin, previous)
     local inside = false
     pcall(function()
         car = car or FindFirstOf("BP_CarManager_C").NewCarActor
         local box = ex.Collision_Exit
         local KML = StaticFindObject("/Script/Engine.Default__KismetMathLibrary")
-        local l = KML:InverseTransformLocation(box:K2_GetComponentToWorld(), car:K2_GetActorLocation())
+        local transform = box:K2_GetComponentToWorld()
+        local l = KML:InverseTransformLocation(transform, car:K2_GetActorLocation())
         local e = box:GetUnscaledBoxExtent()
         local pad = margin or 0
         inside = math.abs(l.X) <= e.X + pad and math.abs(l.Y) <= e.Y + pad and math.abs(l.Z) <= e.Z + pad
+        if not inside and previous then
+            inside = crossesExit(KML:InverseTransformLocation(transform, previous), l, e)
+        end
     end)
     return inside
 end
 -- the car in an exit volume of the zone's open exit gates
-local function carInZoneExit(context)
+local function carInZoneExit(context, previous, watch)
     local car = Players.ownCarActor()
     -- A borrowed car may still be the manager's car during teardown.
     if S.mode == "car" and not (car and car:IsValid()) then return false end
@@ -669,7 +688,13 @@ local function carInZoneExit(context)
     end
     for _, e in ipairs(FindAllOf("BP_LevelTransition_EnterExit_C") or {}) do
         local okE, isExit = pcall(function() return currentGate(e) and e.ExitActive end)
-        if okE and isExit and carInExit(e, car) then return true end
+        if okE and isExit then
+            if watch then
+                local ref = CoopNative_RefPath(Sync.ref(e))
+                if ref then watch[#watch + 1] = ref end
+            end
+            if carInExit(e, car, nil, previous) then return true end
+        end
     end
     return false
 end
@@ -694,7 +719,7 @@ local function closeMap(why)
         pcall(Hitch.note, "timeline map closed (" .. tostring(why) .. ")")
     end
 end
-local function onGuestExit(fromGame, context)
+local function onGuestExit(fromGame, context, previous)
     if S.role ~= "client" then return end
     local g = gameState()
     -- a zone's exit gate (owner's alpha 20 test: the guest picked a junction of its own and the two split): the guest
@@ -703,7 +728,7 @@ local function onGuestExit(fromGame, context)
         if not S.followPending and S.state == "playing" then
             -- The host twin can fire DoLevelTransition while the guest stays behind. The gate
             -- may already be inactive when the hook runs. Allow one car length for the overlap.
-            if not carInZoneExit(context) then
+            if not carInZoneExit(context, previous) then
                 pcall(Hitch.note, "timeline ignored exit away from guest car")
                 return
             end
@@ -785,7 +810,7 @@ end
 -- The host replica can consume the overlap before the guest reaches it.
 -- Only recover inside an active exit, in the old zone, with the local player
 -- attached to the guest's own car and a newer host zone already published.
-local function lateGuestAtExit(world)
+local function lateGuestAtExit(world, watch)
     local session = S.lastSession
     if not S.hostAway or S.mode ~= "car" or S.zoneWorld ~= world or not session then return false end
     if not S.importedSeq or not session.world or session.world == "" or session.world == "-"
@@ -795,16 +820,54 @@ local function lateGuestAtExit(world)
     local pawn = pc and pc.Pawn
     local parent = pawn and pawn:IsValid() and Sync.parentOf(pawn)
     return parent and car and car:IsValid() and parent:GetAddress() == car:GetAddress()
-        and carInZoneExit()
+        and carInZoneExit(nil, nil, watch)
+end
+
+-- Cache only weak handles between lobby ticks. Check each rendered frame while
+-- the guest is driving alone. Revalidate the actual gate before committing.
+local function watchLateExit()
+    local watch = S.exitWatch
+    if not watch or S.followPending or S.state ~= "playing" or not S.hostAway or CoopSyncTravelling then return end
+    local prev = watch.prev
+    watch.prev = nil
+    local car = Players.ownCarActor()
+    if not (car and car:IsValid()) then return end
+    local p, t = car:K2_GetActorLocation(), nowS()
+    local old
+    if prev and t - prev.time <= 0.3 and prev.car == Sync.ref(car) then
+        local a = prev.pos
+        local dx, dy, dz = p.X-a.X, p.Y-a.Y, p.Z-a.Z
+        local d2 = dx*dx + dy*dy + dz*dz
+        -- Reject jumps and motion inconsistent with the car's velocity.
+        if d2 > 0 and d2 <= 2500^2 then
+            local v = car:GetVelocity()
+            if dx*v.X + dy*v.Y + dz*v.Z >= d2 / (t - prev.time + 0.05) then old = a end
+        end
+    end
+    watch.prev = { pos = { X=p.X, Y=p.Y, Z=p.Z }, time=t, car=Sync.ref(car) }
+    for _, ref in ipairs(watch) do
+        local gate = CoopNative_Get(ref)
+        if gate and gate.ExitActive and carInExit(gate, car, nil, old) then
+            local pc = (CoopSyncFirst or FindFirstOf)("PlayerController")
+            local parent = pc and pc.Pawn and Sync.parentOf(pc.Pawn)
+            if parent and parent:GetAddress() == car:GetAddress() then onGuestExit(false, nil, old) end
+            return
+        end
+    end
 end
 local function gateTick(gstate, world)
     if gstate == 4 or gstate == 5 then pcall(hookExits) end
     -- (a map that opened anyway: a hook missed, or the game's own way in)
+    local prior = S.exitWatch
+    S.exitWatch = nil
     if S.role == "client" and gstate == 5 and S.state == "playing" and not S.followPending then
-        if lateGuestAtExit(world) then
+        local watch = { prev = prior and prior.prev }
+        if lateGuestAtExit(world, watch) then
             onGuestExit(false)
         elseif part("menu", playerMenuOpen) and part("exit", carInZoneExit) then
             pcall(onGuestExit, true)
+        elseif #watch > 0 then
+            S.exitWatch = watch
         end
     end
     if mapGuard() and part("menu", playerMenuOpen) then
@@ -1372,6 +1435,10 @@ function M.start(syncModule, runModule, chanDir)
         loop(100, function() pcall(Radio.clockTick, S.role ~= nil) end)
     end
     loop(1, function()
+        if S.exitWatch then
+            local ok, err = pcall(watchLateExit)
+            if not ok then Hitch.note("exit watch error " .. tostring(err)) S.exitWatch = nil end
+        end
         if not (S.cover or S.coverShown) then return end
         local t0 = os.clock()
         coverFrame()

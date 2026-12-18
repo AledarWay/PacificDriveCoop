@@ -74,3 +74,12 @@ The guest waits 45 seconds with only its own car, then drives through the gate.
 Both variants require one exit, one follow, one load and both remote players and
 cars restored. Nextzone passed 23/23 twice. Quick passed 47/49 with knock and
 collide green on rerun. Cars passed 39/39 and carswitch 150/150 in final Quick.
+
+## 2026-12-18 - high-speed exit
+
+Four staybehind-fast (11/11) and four staybehind-fast-silent (13/13) passed.
+The test uses overlap-only chassis responses to avoid scenery impacts and
+measures at least 180 km/h on approach. Full collision and Steam need live QA.
+One baseline miss had a trace gap. Do not call SetParkingBrakeActive or Wake
+to launch the car (guest crash). One host launch also aborted before testing.
+The sweep skips gaps above 300 ms and moves above 25 m to limit false exits.

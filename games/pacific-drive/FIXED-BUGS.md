@@ -17,6 +17,13 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-18 - high-speed late exit
+
+A 198 km/h pass can clear the 8.82 m trigger between two 500 ms polls.
+Check the own car every frame with weak gate handles and clip short motion
+segments against the local box. Recheck ownership and gate state before travel.
+Tests passed four times each with normal and suppressed gate overlaps.
+
 ## 2026-12-18 - guest stranded after the host used the exit first
 
 Symptom:   The guest drove through the exit but stayed in Wilderness_Forest_10 with exitmap=2/0/0.
