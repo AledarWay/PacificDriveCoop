@@ -17,6 +17,15 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-18 - guest stranded after the host used the exit first
+
+Symptom:   The guest drove through the exit but stayed in Wilderness_Forest_10 with exitmap=2/0/0.
+Cause:     The early transition fired away from the guest. No second event or map appeared on entry.
+Found by:  Quick and a repeatable staybehind-silent failure with gate collision disabled.
+Fix:       Keep gate updates in the imported zone and sequence. After the host advances, check
+           the seated guest's own car inside an active exit and use the normal pending follow.
+Test:      nextzone 23/23, staybehind 9/9, staybehind-silent 11/11.
+
 ## 2026-12-17 - first tap and damage on return
 
 - The native driver's door can open without attaching the player on the second

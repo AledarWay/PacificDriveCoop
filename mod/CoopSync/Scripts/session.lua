@@ -507,7 +507,8 @@ local function clientTick(gstate, world)
         if not readFile(list) then return end
         -- the host's entrance / exits here too, and the guest's car next to the host's (before the import: the
         -- player sees the host's car while the zone fills in)
-        local okG, g = Hitch.timed("gates", Run.applyGates, Link.docPath(chan, "inbox", "host-gates.txt"), FindFirstOf("BP_CarManager_C").NewCarActor)
+        S.exitFlags = {}
+        local okG, g = Hitch.timed("gates", Run.applyGates, Link.docPath(chan, "inbox", "host-gates.txt"), FindFirstOf("BP_CarManager_C").NewCarActor, nil, S.exitFlags)
         S.gatesNote = okG and tostring(g) or ("gates failed: " .. tostring(g))
         pcall(Hitch.note, "timeline gates on arrival (the list): " .. S.gatesNote)
         -- the import spread over frames (12 s in one frame in a big zone before)
@@ -524,9 +525,9 @@ local function clientTick(gstate, world)
     end
     if S.state == "zone: importing" or S.state == "zone: cleaning" then return end
     -- the host's gates held here (the game closes an exit its own route does not have): every 3 s
-    if S.state == "playing" then
+    if S.state == "playing" and session.world == world and tonumber(session.seq) == S.importedSeq then
         S.gateTicks = (S.gateTicks or 0) + 1
-        if S.gateTicks % 6 == 0 then pcall(Run.applyGates, Link.docPath(chan, "inbox", "host-gates.txt"), nil, true) end
+        if S.gateTicks % 6 == 0 then pcall(Run.applyGates, Link.docPath(chan, "inbox", "host-gates.txt"), nil, true, S.exitFlags) end
     end
     -- the host published this zone again (its "resync" in the debug menu): import it once more
     if S.state == "playing" and session.world == world and tonumber(session.seq) and tonumber(session.seq) ~= S.importedSeq then
@@ -545,7 +546,7 @@ local function clientTick(gstate, world)
             Weather.start(Players, "client")
             pcall(Marks.start, Players, "client")
             S.state = "playing"
-            pcall(Run.applyGates, Link.docPath(chan, "inbox", "host-gates.txt"), nil, true) -- the game may have shut an exit since
+            pcall(Run.applyGates, Link.docPath(chan, "inbox", "host-gates.txt"), nil, true, S.exitFlags) -- the game may have shut an exit since
             -- (the load's second copy of the own car, if it built one: gone before the screen lifts)
             pcall(function() local r = Players.twinModule().dropCopies() if r > 0 then M.copiesDropped = (M.copiesDropped or 0) + r end end)
         end)
@@ -652,14 +653,22 @@ end
 -- the car in an exit volume of the zone's open exit gates
 local function carInZoneExit(context)
     local car = Players.ownCarActor()
+    -- A borrowed car may still be the manager's car during teardown.
+    if S.mode == "car" and not (car and car:IsValid()) then return false end
+    local w = FindFirstOf("DrivingGameInstance"):GetWorld()
+    local level = w:GetFullName():gsub("^%S+ ", "") .. ":PersistentLevel."
+    local function currentGate(e)
+        return e:IsValid() and not e.IsGarageExit and e:GetFullName():find(level, 1, true)
+            and not (S.exitFlags and S.exitFlags[e:GetFName():ToString()] == false)
+    end
     if context then
         local ok, gate = pcall(function() return context:get() end)
         if ok and gate and gate:IsValid() then
-            return not gate.IsGarageExit and carInExit(gate, car, 500)
+            return currentGate(gate) and carInExit(gate, car, 500)
         end
     end
     for _, e in ipairs(FindAllOf("BP_LevelTransition_EnterExit_C") or {}) do
-        local okE, isExit = pcall(function() return e:IsValid() and e.ExitActive and not e.IsGarageExit end)
+        local okE, isExit = pcall(function() return currentGate(e) and e.ExitActive end)
         if okE and isExit and carInExit(e, car) then return true end
     end
     return false
@@ -698,10 +707,15 @@ local function onGuestExit(fromGame, context)
                 pcall(Hitch.note, "timeline ignored exit away from guest car")
                 return
             end
+            pcall(function()
+                local p = Players.ownCarActor():K2_GetActorLocation()
+                Hitch.note(string.format("timeline zone exit via %s at %.0f,%.0f", context and "event" or (fromGame and "menu" or "volume"), p.X, p.Y))
+            end)
             S.followPending, S.followAt, S.followOutAt = true, nowS(), nil
             -- (the host already gone on: its descriptor now is where to go - the guest left behind follows it)
             S.followFrom = S.hostAway and "" or (readFile(Link.docPath(chan, "inbox", "host-run.txt")) or ""):match("^[^\r\n]*")
             M.zoneExits = (M.zoneExits or 0) + 1
+            if not fromGame then pcall(Hitch.note, "timeline late guest inside exit " .. tostring(S.zoneWorld)) end
             S.state, S.note = "zone: at the exit", "at the zone's exit: waiting for the host's pick"
         end
         if S.state == "zone: at the exit" then M.raiseCover() end
@@ -768,12 +782,30 @@ local function hookExits()
         pcall(Hook, pmCls .. ":Open Map UI", function() onMapOpen("first") end, function() onMapOpen("second") end)
     end
 end
-local function gateTick(gstate)
+-- The host replica can consume the overlap before the guest reaches it.
+-- Only recover inside an active exit, in the old zone, with the local player
+-- attached to the guest's own car and a newer host zone already published.
+local function lateGuestAtExit(world)
+    local session = S.lastSession
+    if not S.hostAway or S.mode ~= "car" or S.zoneWorld ~= world or not session then return false end
+    if not S.importedSeq or not session.world or session.world == "" or session.world == "-"
+        or session.world == world or (tonumber(session.seq) or 0) <= S.importedSeq then return false end
+    local car = Players.ownCarActor()
+    local pc = (CoopSyncFirst or FindFirstOf)("PlayerController")
+    local pawn = pc and pc.Pawn
+    local parent = pawn and pawn:IsValid() and Sync.parentOf(pawn)
+    return parent and car and car:IsValid() and parent:GetAddress() == car:GetAddress()
+        and carInZoneExit()
+end
+local function gateTick(gstate, world)
     if gstate == 4 or gstate == 5 then pcall(hookExits) end
     -- (a map that opened anyway: a hook missed, or the game's own way in)
-    if S.role == "client" and gstate == 5 and S.state == "playing" and not S.followPending and
-        part("menu", playerMenuOpen) and part("exit", carInZoneExit) then
-        pcall(onGuestExit, true)
+    if S.role == "client" and gstate == 5 and S.state == "playing" and not S.followPending then
+        if lateGuestAtExit(world) then
+            onGuestExit(false)
+        elseif part("menu", playerMenuOpen) and part("exit", carInZoneExit) then
+            pcall(onGuestExit, true)
+        end
     end
     if mapGuard() and part("menu", playerMenuOpen) then
         -- the map was still on screen when this frame's guard ran: the hook that opened it did not close it in the
@@ -1011,7 +1043,7 @@ local function lobbyTick(gstate, world)
         S.garageWorld = nil
     end
     local okM, eM = pcall(mapTick, gstate, world, netHead().peer == "1")
-    pcall(gateTick, gstate)
+    pcall(gateTick, gstate, world)
     if not okM then S.note = "map: " .. tostring(eM) end
     if not S.plannerHooked and isFunction(PLANNER) then
         S.plannerHooked = true

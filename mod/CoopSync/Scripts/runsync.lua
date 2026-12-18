@@ -339,7 +339,7 @@ function M.clearOfTwin(ownCar, twin)
     M.stats.clearedOfTwin = (M.stats.clearedOfTwin or 0) + 1
     return string.format("%.1f m from the host's car: %s", math.sqrt((l.X - t.X) ^ 2 + (l.Y - t.Y) ^ 2) / 100, M.moveCar(ownCar, at, clash))
 end
-function M.applyGates(path, ownCar, keepCar)
+function M.applyGates(path, ownCar, keepCar, exitFlags)
     local data = readText(path)
     if not data then return "no gates file" end
     local byName = {}
@@ -357,6 +357,7 @@ function M.applyGates(path, ownCar, keepCar)
             local e = byName[t[2]]
             if e then
                 local en, ex = t[3] == "1", t[4] == "1"
+                if exitFlags then exitFlags[t[2]] = ex end
                 local hen, hex = false, false
                 pcall(function() hen, hex = e.EntranceActive, e.ExitActive end)
                 -- (split: the guest's own entrance stays its entrance; the host's entrance is only closed if it is no exit)

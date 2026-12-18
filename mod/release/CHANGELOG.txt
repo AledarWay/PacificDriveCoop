@@ -6,6 +6,11 @@ Newest first. The installed mod's version is in files\VERSION.txt of the zip.
 
 0.1.0-alpha23 (being prepared)
 ------------------------------
+Zone travel:
+- A guest who stays behind can now follow the host through an active exit in
+  their own car even when the game misses the gate event. The previous zone
+  keeps its own gate settings while the guest is there.
+
 Door interaction and handback:
 - A short tap on a free driver's door can now finish the entry automatically when
   the first interaction only opens the door. Holding the button or walking away

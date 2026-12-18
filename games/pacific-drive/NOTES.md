@@ -5040,3 +5040,25 @@ commanded braking at 900 cm even when the creep comparison required 1216 cm.
 Keep the comparison and give the driver enough distance. First Quick in
 local/tap150-quick failed knock, collide and part-break. The latter two passed
 on repeat. Final Quick in local/tap150-final passed 47/48. See CAR-TESTS.md.
+
+## 2026-12-18 - late exit without an overlap
+
+The failed December 17 trace shows an ignored transition while the guest was far
+away, then no event on arrival. The host replica may have consumed the overlap.
+Disabling Collision_Exit while leaving ExitActive set reproduced the missing
+event on demand (6/10 before the fix). Gate files also continued to apply across
+zones by actor name. Restrict periodic refresh to the imported world and sequence.
+
+gateTick checks the old zone while playing after hostAway. A newer published
+destination plus attachment to the local car and exact exit containment can
+start the usual covered follow. Only native events get the 500 cm allowance.
+Look for "timeline late guest inside exit" once in the silent case. Count direct
+loads in hitches.log because the engine travel log can stay empty throughout.
+
+One intermediate run on Wilderness_Forest_12 followed early before the gate
+was muted. The exact gate was absent from the trace. Restrict gate candidates
+to the current persistent level and reject transitions marked as non-exits
+in the imported host flags. Log the event, menu or volume path and car position.
+The final series passed 30/30 including one return to Wilderness_Forest_12.
+The test moves the car into the box. A fast crossing between polls when the
+native event is also missing still needs a live check.

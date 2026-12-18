@@ -56,6 +56,10 @@ Lints, builds native, assembles `local/release/PacificDriveCoop-<version>.zip`, 
 ### Reproduce a transition failure
 Use `mod/tools/trace-on.ps1 -Dir local/instances/client/coopdev` and preserve both trace files.
 A scheduled test callback runs in CoopDev unless the command was sent in the session Lua state.
+Run `-Only nextzone,staybehind,staybehind-silent` for guest-first and host-first travel.
+The silent variant disables gate collision on the guest. Check for one recovery in
+hitches.log and count direct save loads as well as engine travel. All three use NetLink.
+
 For delayed gate placement use `mod/tools/cmds/exit-after.lua`. Pass coordinates as numbers.
 For a repeated junction compare the second import count, the host event backlog and the F lines in
 the client's hitches.log. The same world name can refer to a different visit.

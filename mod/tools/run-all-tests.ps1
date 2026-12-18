@@ -63,6 +63,7 @@ $tests = @(
     @{ name = 'startflow';     quick = $true;  cmd = { & "$t\startflow-test.ps1" } },
     @{ name = 'nextzone';      quick = $true;  cmd = { & "$t\nextzone-test.ps1" } },
     @{ name = 'mapsync';       quick = $true;  cmd = { & "$t\mapsync-test.ps1" } },
+    @{ name = 'staybehind-silent'; quick = $true ; cmd = { & "$t\staybehind-test.ps1" -SilentGate } },
     @{ name = 'staybehind';    quick = $true;  cmd = { & "$t\staybehind-test.ps1" } },
     @{ name = 'twin-outside';  quick = $true;  cmd = { & "$t\twin-outside-test.ps1" } },
     @{ name = 'seat-measure';  quick = $true;  cmd = { & "$t\seat-measure-test.ps1" } },

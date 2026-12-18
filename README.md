@@ -9,6 +9,9 @@ The mod is built on [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) and follows th
 > whenever something breaks (see [Reporting problems](#reporting-problems)).
 > The versions and what changed in each one: [`mod/release/CHANGELOG.txt`](mod/release/CHANGELOG.txt).
 
+**Next build (alpha23)** — If the host moves ahead, the guest can finish exploring
+and drive their own car into an active exit to join the host, even if the gate misses the entry.
+
 ## Features
 
 What works now, all tested in-game:

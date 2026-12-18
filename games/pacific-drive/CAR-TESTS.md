@@ -65,3 +65,12 @@ final, final-net, seven, eight. Check each all-summary.txt for the tests run.
    a borrower while stopped, reconnect and check physics, inventory and seats.
 5. On failure capture both logs, wall time, car owner, driver, aimed object,
    last successful action and whether a second interaction restores control.
+
+## 2026-12-18 - guest catches up
+
+Final local NetLink series across 11 starting maps, all ending in Wilderness_Rocky_07.
+15 staybehind runs passed 9/9 and 15 staybehind-silent runs passed 11/11.
+The guest waits 45 seconds with only its own car, then drives through the gate.
+Both variants require one exit, one follow, one load and both remote players and
+cars restored. Nextzone passed 23/23 twice. Quick passed 47/49 with knock and
+collide green on rerun. Cars passed 39/39 and carswitch 150/150 in final Quick.

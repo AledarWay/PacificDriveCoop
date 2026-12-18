@@ -6,7 +6,7 @@
 #   2. the host drives into the exit gate and picks a junction, the guest stays: the guest's sync stops there, the
 #      guest lives on (no crash) in the old zone;
 #   3. the guest drives into the gate later: it follows the host to its zone, both see each other there.
-param([switch]$Keep, [int]$Port = 47851, [string]$Save = "C:\PacificDriveCoop\local\advsave\odsave9.sav")
+param([switch]$SilentGate, [switch]$Keep, [int]$Port = 47851, [string]$Save = "C:\PacificDriveCoop\local\advsave\odsave9.sav")
 $root = "C:\PacificDriveCoop"; $t = "$root\mod\tools"; $inst = "$root\local\instances"
 $hd = "$inst\host\coopdev"; $cd = "$inst\client\coopdev"
 $run = "Run = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/runsync.lua')"
@@ -25,7 +25,8 @@ function NetCtl($chan, [string]$line) { Add-Content "$chan\net-control.txt" $lin
 function ExitMap($chan) { $p = ((Status $chan).exitmap -split '/'); @{ closed = [int]$p[0]; exits = [int]$p[1]; follows = [int]$p[2] } }
 function GuestTravels() {
     $lines = @(Get-Content "$inst\client\userdir\Saved\Logs\PenDriverPro.log" -ErrorAction SilentlyContinue)
-    @{ travels = @($lines | Where-Object { $_ -match 'Traveling to level' }).Count; concurrent = @($lines | Where-Object { $_ -match 'concurrent save/load' }).Count }
+    $dl = @(Get-Content (Get-ChildItem $cchan -Recurse -Filter hitches.log | Select-Object -First 1).FullName -ErrorAction SilentlyContinue | Where-Object { $_ -match 'one load from the (garage|zone)' }).Count
+    @{ travels = $dl + @($lines | Where-Object { $_ -match 'Traveling to level' }).Count; concurrent = @($lines | Where-Object { $_ -match 'concurrent save/load' }).Count }
 }
 # a side's car into the drive-through volume of an exit (the garage's, or the zone's exit gate named $gate), seated
 function DriveInto($dir, [string]$gate) {
@@ -93,13 +94,33 @@ Start-Sleep 45
 $alive = @(Get-Process PenDriverPro-Win64-Shipping -ErrorAction SilentlyContinue).Count
 $fresh = ((Get-Date) - (Get-Item "$cchan\status.txt").LastWriteTime).TotalSeconds -lt 5
 $c = Status $cchan
-$w = Send $cd "local n = 0 for _, a in ipairs(FindAllOf('BP_PlayerCar_C') or {}) do pcall(function() if a:IsValid() then n = n + 1 end end) end return 'ok cars=' .. n"
-Check "the guest left behind lives on in the old zone" ($alive -eq 2 -and $fresh -and $c.world -eq $world1 -and $w -match '^ok') "processes=$alive status fresh=$fresh $w | guest: $($c.raw)"
+$w = Send $cd "local n = 0 for _, a in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if a:IsValid() and a:GetFullName():find(':PersistentLevel.',1,true) and not a:IsActorBeingDestroyed() and a.RootComponent and a.RootComponent:IsValid() then n = n + 1 end end return 'ok cars=' .. n"
+Check "the guest left behind lives on in the old zone" ($alive -eq 2 -and $fresh -and $c.world -eq $world1 -and $w -eq 'ok cars=1' -and $c.state -eq 'playing' -and $c.twins -eq '0' -and (ExitMap $cchan).exits -eq 0) "processes=$alive status fresh=$fresh $w | guest: $($c.raw)"
 
 "=== 3. the guest drives into the gate later: it follows"
+$before = ExitMap $cchan
+$travels = GuestTravels
+if ($SilentGate) {
+    # Preserve gate state and dimensions, suppress only the native overlap.
+    $mute = Send $cd "for _,e in ipairs(FindAllOf('BP_LevelTransition_EnterExit_C') or {}) do if e:IsValid() and e:GetFName():ToString() == '$gate' and e.ExitActive then local b=e.Collision_Exit b:SetCollisionEnabled(0) return tostring(b:GetCollisionEnabled()) end end return 'missing'"
+    Check "guest active exit volume has no collision" ($mute -eq '0') $mute
+}
 "  guest: " + (DriveInto $cd $gate)
-$c = WaitFor $cchan { param($s) $s.state -eq 'playing' -and $s.world -eq $h.world } 480
+$c = WaitFor $cchan { param($s) [int](($s.exitmap -split '/')[1]) -gt $before.exits } 20
+$entered = (ExitMap $cchan).exits -gt $before.exits
+Check "guest detected the late exit" $entered $c.raw
+if ($entered) {
+    $c = WaitFor $cchan { param($s) $s.state -eq 'playing' -and $s.world -eq $h.world } 480
+}
 Check "the guest followed the host to its zone and plays" ($c.state -eq 'playing' -and $c.world -eq $h.world) "guest: $($c.raw) | host: $($h.raw)"
+if ($SilentGate) {
+    $timeline = (Get-ChildItem $cchan -Recurse -Filter hitches.log | Select-Object -First 1).FullName
+    $recoveries = @(Select-String -Path $timeline -Pattern 'timeline late guest inside exit').Count
+    Check "silent gate recovered exactly once" ($recoveries -eq 1) "recoveries=$recoveries"
+}
+$after = ExitMap $cchan
+$gt = GuestTravels
+Check "one exit and one follow without overlapping loads" ($after.exits -eq $before.exits + 1 -and $after.follows -eq $before.follows + 1 -and $gt.travels -eq $travels.travels + 1 -and $gt.concurrent -eq 0) "exitmap=$($c.exitmap) travels=$($travels.travels)->$($gt.travels) concurrent=$($gt.concurrent)"
 $end = (Get-Date).AddSeconds(40)
 do { Start-Sleep 3; $h = Status $hchan; $c = Status $cchan } while (-not ($h.twins -eq '1' -and $c.twins -eq '1' -and $h.puppet -eq 'yes' -and $c.puppet -eq 'yes') -and (Get-Date) -lt $end)
 Check "both see each other and the other's car there" ($h.twins -eq '1' -and $c.twins -eq '1' -and $h.puppet -eq 'yes' -and $c.puppet -eq 'yes') "host: $($h.raw) | guest: $($c.raw)"
