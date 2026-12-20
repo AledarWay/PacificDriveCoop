@@ -8,7 +8,7 @@ local o = {}
 local twin
 for _, c in ipairs(FindAllOf("BP_PlayerCarNew_C") or {}) do if c:IsValid() and T.isTwin(c) then twin = c end end
 local own = T.ownCar()
-if not (twin and own) then return "no twin / own car" end
+if not own or (not twin and not LOOK_OWN) then return "no twin / own car" end
 local function rootOf(a)
     local cur, g = a, 0
     while g < 10 do
@@ -36,7 +36,8 @@ local function slots(car)
     local ol = {} for k in pairs(outerSet) do ol[#ol + 1] = k end
     return t, table.concat(ol, ",")
 end
-local ts, touter = slots(twin)
+local ts, touter = {}, "-"
+if twin then ts, touter = slots(twin) end
 local os_, oouter = slots(own)
 local onCar = 0 for _, x in ipairs(ts) do if x.onCar then onCar = onCar + 1 end end
 o[#o + 1] = string.format("twin: %d spawned (%d on the twin), slot containers: %s", #ts, onCar, touter)

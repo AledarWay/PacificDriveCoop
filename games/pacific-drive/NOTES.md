@@ -5071,3 +5071,14 @@ measures at least 180 km/h on approach. Full collision and Steam need live QA.
 One baseline miss had a trace gap. Do not call SetParkingBrakeActive or Wake
 to launch the car (guest crash). One host launch also aborted before testing.
 The sweep skips gaps above 300 ms and moves above 25 m to limit false exits.
+
+## 2026-12-20 - abrupt link loss while parked
+
+Cut the relay after the remote driver takes over. Wait 20 s for the 15 s
+player timeout and the 3 s grace period for the native exit. The host can
+identify two-car play from lastOtherRecv even without the client ownCar flag.
+Use Sync.alive to exclude pending destruction. Check the original car by weak
+handle, seat, controls, simulation, door alignment, callbacks and part state.
+Before recovery 37/42 passed. Final mutual swaps passed 52/52 four times.
+With 120 ms delay, 40 ms jitter and 1% loss the host-only and guest-only runs
+passed 41/41 each, mutual 52/52. No Steam rejoin or trunk content test here.

@@ -5,7 +5,7 @@
 # compared between this side's own car and the other side's twin VIEW of it - a generic sync check, not just the
 # few fields the other tests happen to look at.
 # -SetupOnly: the pair in the zone with the sync running, nothing checked (probes by hand); -Reuse: such a pair.
-param([switch]$Keep, [switch]$Reuse, [switch]$SetupOnly)
+param([ValidateSet('host','guest','both')][string]$Disconnect, [switch]$Keep, [switch]$Reuse, [switch]$SetupOnly)
 $root = "C:\PacificDriveCoop"; $t = "$root\mod\tools"; $inst = "$root\local\instances"
 $hd = "$inst\host\coopdev"; $cd = "$inst\client\coopdev"
 $lib = "CoopSync = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/spawnsync.lua') CoopSyncState = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/statesync.lua') CoopPlayers = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/playersync.lua')"
@@ -256,10 +256,43 @@ Test-CancelEntry $hd host hold
 Test-CancelEntry $cd guest walk
 
 "=== phase 2: each side in the OTHER's car for the first time"
+if ($Disconnect) {
+    $beforeLoss = @{}
+    foreach ($dir in $hd,$cd) { $beforeLoss[$dir] = (MetricLine (Metrics $dir own)).state }
+}
+if ($Disconnect -eq 'host') { $guestCanEnterHost = $false }
+if ($Disconnect -eq 'guest') { $hostCanEnterGuest = $false }
 if ($hostCanEnterGuest) { EnterDriver $hd 'host' }
 if ($guestCanEnterHost) { EnterDriver $cd 'guest' }
 if ($hostCanEnterGuest) { $gh = Ghost $hd; Check "the host sits at the guest car's wheel" ($gh.in_ghost -eq 'G' -and $gh.seat -eq '1') $gh.raw }
 if ($guestCanEnterHost) { $gc = Ghost $cd; Check "the guest sits at the host car's wheel" ($gc.in_ghost -eq 'H' -and $gc.seat -eq '1') $gc.raw }
+if ($Disconnect) {
+    if ($Disconnect -eq 'both') { Test-Routing 'both borrowed' 'twin' }
+    else {
+        $owner = if ($Disconnect -eq 'host') { $cd } else { $hd }
+        $r = KV (Send $owner "return CoopPlayers.driveInfo()")
+        Check "remote driver took control before disconnect" ($r.driven_by -eq 'true') $r.raw
+    }
+    Stop-Process -Id ([int]$sess.relayHost) -Force -ErrorAction Stop
+    Start-Sleep 20
+    foreach ($dir in $hd,$cd) {
+        $side = if ($dir -eq $hd) { 'host' } else { 'guest' }
+        $probe = "return dofile('$(P $t)/cmds/car-routing.lua')"
+        $r = KV (Send $dir $probe)
+        $diff = @(StateDiff $beforeLoss[$dir] (MetricLine (Metrics $dir own)).state)
+        Check "$side keeps part health, fuel and battery" ($diff.Count -eq 0) ($diff -join ' | ')
+        Check "$side driver hinge aligned" ($r.gap -match '^[0-9.]+$' -and [double]$r.gap -le 10) $r.raw
+        Check "$side kept original car only" ($r.count -eq '1' -and $r.stable -eq 'true') $r.raw
+        Check "$side regained physics and hinges" ($r.physics -eq '10' -and $r.driven_by -eq 'false' -and $r.hinges -eq '11111') $r.raw
+        Check "$side left borrowed car" ($r.seatCar -eq 'none' -and $r.driving -eq 'nil' -and $r.manager -eq 'own') $r.raw
+        if ($r.physics -eq '10' -and $r.count -eq '1') {
+            EnterDriver $dir $side own
+            $r = KV (Send $dir $probe)
+            Check "$side keeps driver door after entry" ((HasDriverDoor $dir) -and $r.gap -match '^[0-9.]+$' -and [double]$r.gap -le 10) $r.raw
+            Check "$side controls own car again" ($r.seatCar -eq 'own' -and $r.input -eq 'own' -and $r.physics -eq '10') $r.raw
+        }
+    }
+} else {
 Test-ControllerRecovery $hd twin host
 Test-ControllerRecovery $cd twin guest
 Test-BorrowedLights $hd $cd host
@@ -354,9 +387,11 @@ Test-Doors 'after hinge and health damage'
 
 $hr = Send $hd "return CoopPlayers.report()"; $cr = Send $cd "return CoopPlayers.report()"
 Check "no errors on either side after the whole cycle" ($hr -notmatch 'ERRORS' -and $cr -notmatch 'ERRORS') "host: $hr | guest: $cr"
+}
 "=== RESULT: $script:pass passed, $script:fail failed -> $(if ($script:fail -eq 0) { 'PASS' } else { 'FAIL' })"
 if (-not $Keep) {
     Get-Process PenDriverPro-Win64-Shipping -ErrorAction SilentlyContinue | Stop-Process -Force
     $sess = @{}; Get-Content "$inst\net-session.txt" | ForEach-Object { $k, $v = $_ -split '=', 2; $sess[$k] = $v }
-    Stop-Process -Id ([int]$sess.relayHost), ([int]$sess.relayClient) -Force -ErrorAction SilentlyContinue
+    if (-not $Disconnect) { Stop-Process -Id ([int]$sess.relayHost) -Force -ErrorAction SilentlyContinue }
+    Stop-Process -Id ([int]$sess.relayClient) -Force -ErrorAction SilentlyContinue
 }

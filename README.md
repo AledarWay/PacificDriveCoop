@@ -12,6 +12,10 @@ The mod is built on [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) and follows th
 **Next build (alpha23)** — If the host moves ahead, the guest can finish exploring
 and drive their own car into an active exit to join the host, even if the gate misses the entry at speed.
 
+If a borrowed car loses contact with its driver for 15 seconds, the owner
+regains control. A player in the disconnected peer's car gets out before
+the local copy disappears.
+
 ## Features
 
 What works now, all tested in-game:

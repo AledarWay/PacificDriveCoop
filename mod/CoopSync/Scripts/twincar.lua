@@ -1852,7 +1852,7 @@ function M.holdOwnerHinges(car)
         end) end
     end
 end
-function M.alignOwnerHinges(car)
+function M.alignOwnerHinges(car, lostDriver)
     if not car then return end
     for _, entry in ipairs(heldHinges) do
         pcall(function()
@@ -1864,12 +1864,15 @@ function M.alignOwnerHinges(car)
             local gap2 = (a.X-b.X)^2 + (a.Y-b.Y)^2 + (a.Z-b.Z)^2
             -- A streamed door can sit 79 cm away even when IsBroken is false.
             -- Only rebuild a displaced or broken hinge, never all owner joints.
-            if gap2 > 10^2 then
+            -- At link loss even an 8 cm driver hinge offset can throw the
+            -- door on the owner's next entry. Keep normal handbacks unchanged.
+            local displaced = gap2 > ((lostDriver and entry.slot == 1) and 2 or 10)^2
+            if displaced then
                 local w = root:K2_GetComponentToWorld()
                 mesh:K2_SetWorldLocationAndRotation(w.Translation, KML:Quat_Rotator(w.Rotation), false, {}, true)
                 M.stats.hingesAligned = (M.stats.hingesAligned or 0) + 1
             end
-            if gap2 > 10^2 or pc:IsBroken() then
+            if displaced or pc:IsBroken() then
                 pc:SetConstrainedComponents(car.Chassis, FName("None"), mesh, FName("None"))
             end
         end)

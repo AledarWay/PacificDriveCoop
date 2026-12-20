@@ -1,7 +1,14 @@
-# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-18)
+# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-20)
 
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
+
+## 2026-12-20 - borrower disconnect, alpha23 pending
+
+All three relay-cut scenarios passed with 120/40/1. Quick 46/49, then knock,
+anomaly and carswitch passed separately. The ordinary first tap on return
+missed once. Check live Steam reconnection, trunk contents and moving exits.
+See CAR-TESTS.md. Next investigate guest zone import crashes.
 
 ## 2026-12-18 - late guest zone travel, alpha23 pending
 

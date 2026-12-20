@@ -4444,8 +4444,33 @@ local function applyTick()
             if p then pcall(function() p:SetActorHiddenInGame(true) end) end
             setPuppetSolid(false)
             if role == "host" then seatOf.client = nil end
+            if ownCar or (role == "host" and lastOtherRecv) then
+                seatOfG.host, wheelIn, wheelInG = nil, nil, nil
+                -- No final DV release arrives on link loss. Keep the last pose
+                -- and park the real car before dropping the remote copy.
+                if TD.drivenBy then
+                    local own = TD.ownCarActor()
+                    if own then
+                        Twin.alignOwnerHinges(own, true)
+                        Twin.setDriven(own, true, nil, true)
+                    end
+                    TD.drivenBy, target.drv, TD.carHist.drv = nil, nil, {}
+                end
+                local pawn = localPawn()
+                if pawn and inGhost then ghostLeave(pawn, "owner left") end
+                -- Let the native exit finish on the borrowed car (2.5 s fallback).
+                st.dropCopyAt = M.nowMs() + 3000
+            end
+        end
+        if st.dropCopyAt and M.nowMs() >= st.dropCopyAt then
+            st.dropCopyAt = nil
+            destroyCopies()
+            target.car, target.otherCar = nil, nil
+            TD.carHist.car, TD.carHist.otherCar = {}, {}
+            st.otherCarGone = (st.otherCarGone or 0) + 1
         end
     elseif st.playerGone then
+        st.dropCopyAt = nil
         st.playerGone = false
         local p = Sync.deref(puppetPath)
         if p then pcall(function() p:SetActorHiddenInGame(false) end) end
@@ -4563,10 +4588,9 @@ local function applyTick()
     end
     -- host, own-car mode: the copy of the client's car; gone with the client (home, death: its car goes home)
     if target.otherCar then
-        if lastOtherRecv and M.nowMs() - lastOtherRecv > PLAYER_GONE_MS then
+        -- While seated, let the player timeout finish the native exit first.
+        if not st.dropCopyAt and not inGhost and lastOtherRecv and M.nowMs() - lastOtherRecv > PLAYER_GONE_MS then
             local c = Sync.deref(otherCarPath)
-            local pawn = localPawn()
-            if pawn and inGhost then ghostLeave(pawn, "owner left") end -- no leaving in another's car
             if c then st.copiesRemoved = (st.copiesRemoved or 0) + removeCopy(c) end
             otherCarPath, target.otherCar = nil, nil
             st.otherCarGone = (st.otherCarGone or 0) + 1
@@ -5075,6 +5099,7 @@ function M.start(syncModule, r, channelDir, opts)
     layoutOut = { seq = 0, sig = nil, lines = {}, sentMs = -1e9 }
     layoutIn = { seq = -1, n = 0, lines = {}, have = 0, ready = nil, readySeq = -1 }
     ghostSeq = -1
+    st.dropCopyAt, st.playerGone, lastPlayerRecv = nil, false, nil
     inGhost, seatOfG, wheelInG = nil, { host = nil, client = nil }, nil
     pcall(hookPawn)
     if ownCar and role == "client" then

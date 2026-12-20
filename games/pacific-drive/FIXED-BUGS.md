@@ -17,6 +17,15 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-20 - both cars lost after a link cut during a swap
+
+Missing DV release left owner simulation off and hinge callbacks muted.
+The guest stayed attached to the replica. On player timeout release remote
+control, exit locally, then dispose of the replica after the native exit.
+An 8 cm hinge offset grew to 842 cm on re-entry. Realign the driver hinge
+above 2 cm on lost-driver recovery. Normal handbacks retain 10 cm.
+Tests cover borrow-host, borrow-guest and borrow-disconnect.
+
 ## 2026-12-18 - high-speed late exit
 
 A 198 km/h pass can clear the 8.82 m trigger between two 500 ms polls.

@@ -60,6 +60,8 @@ Run `-Only nextzone,staybehind,staybehind-silent` for guest-first and host-first
 The silent variant disables gate collision on the guest. Check for one recovery in
 hitches.log and count direct save loads as well as engine travel. All three use NetLink.
 
+Use `-Only borrow-host,borrow-guest,borrow-disconnect` for link loss while
+one or both players drive borrowed cars. These tests stop the test relay.
 For high-speed late exits run -Only staybehind-fast,staybehind-fast-silent outside Quick.
 For delayed gate placement use `mod/tools/cmds/exit-after.lua`. Pass coordinates as numbers.
 For a repeated junction compare the second import count, the host event backlog and the F lines in
