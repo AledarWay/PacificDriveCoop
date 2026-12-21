@@ -160,8 +160,8 @@ entry, note whether the door highlighted and which player last drove the car.
 - Getting out of the back seat by the in-car E, the driver's door twitches briefly (about 8 degrees) before it shuts.
   The game always exits through the driver's door and opens it with a physics impulse; the mod holds it shut and opens
   the back door for the exit, but the impulse twitch remains. The exit itself works normally.
-- An anchor once showed up in both players' hands (alpha 20). The tests could not repeat it; if you see it, please
-  send the reports and say how the anchor was taken.
+- Taking the same anchor together can temporarily give both players an item. In alpha23 the host resolves
+  the conflict. Wait for the second copy to disappear before throwing or depositing a contested anchor.
 - The zone's light can look brighter in one game than in the other. The mod syncs the time of day and the
   weather; the rest comes from each player's graphics settings.
 - Instability spots on the map and wreck paint were fixed in alpha 21 but are not yet checked by a real two-PC game.

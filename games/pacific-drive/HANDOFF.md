@@ -3,6 +3,13 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-21 - simultaneous anchor grabs, alpha23 pending
+
+Quick 48/50 including anchor-race and anchor. Collide and part-break passed
+separately. Eight simultaneous claims passed at 0 to 900 ms. Still test an
+immediate throw or ARC deposit before confirmation and real Steam play.
+Use matching builds. The host adds an optional owner to U R|1.
+
 ## 2026-12-21 - guest zone import, alpha23 pending
 
 Loot no longer keeps asset wrappers and queued player controllers across frames.

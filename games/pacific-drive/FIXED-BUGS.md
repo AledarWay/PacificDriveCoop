@@ -17,6 +17,14 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-21 - one pedestal left both players holding an anchor
+
+Real simultaneous holds produced two local hand items. Marking the pedestal
+taken can also award the player merely aiming at it. Resolve ownership on
+the host and remove only the losing pedestal's exact ItemInstance from the
+hand or backpack. Quick now checks the next independent pickup as well.
+This reconciles items still held when the decision arrives.
+
 ## 2026-12-21 - stale loot resources across sliced imports
 
 The old positive cache returned an expired wrapper on same-path replacement.

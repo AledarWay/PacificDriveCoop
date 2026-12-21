@@ -5102,3 +5102,23 @@ Local zone-refs-1 through zone-refs-8 each passed sync, nextzone 23/23 and
 revisit 11/11. Each sync imported 674 wreck parts and 1356 items with zero
 loot failures. Quick 47/49, then anomaly 9/9, seat-measure 2/2 and loot-share
 7/7 separately. No new guest dump. No two-PC verification or crash-rate claim.
+
+## 2026-12-21 - contested anchor pickups
+
+Aim at GrabbableMesh from 125 cm after leaving the car. Schedule Command
+Interact on both game threads against the same wall-clock second. Before
+the fix both hand inventories contained their pedestal's ItemInstance at
+450/60/1. Even a single grab can award the other player if aiming at it.
+
+Host acceptance of GRAB before local completion gives the guest the item.
+Otherwise the host keeps it. Tag both ordinary and live U updates for
+anchors only. Reset decisions on state start. Compare the exact item inside
+one frame, never remove by archetype. The hand manifestation can be detached
+even for the winner, so require Inventory_PlayerHand identity and check
+the loser has neither an attached manifestation nor a backpack/hand item.
+
+local/anchor-net-1 through -8 passed 11/11 twice at each relay setting
+0/0/0, 150/60/1, 450/60/1 and 900/100/2. All eight logged anchor_conflict.
+Host-only and guest-only at 900/100/2 passed 8/8 each. Quick 48/50 with
+both physics failures passing separately. Pending live check for a throw
+or deposit during the prediction window. Reconciliation covers inventory only.

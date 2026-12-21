@@ -354,6 +354,43 @@ local byKey = {}
 
 local IBL = StaticFindObject("/Script/PenDriverInventory.Default__InventoryBlueprintLibrary")
 
+-- The host decides by pedestal, not archetype. The guest may already have
+-- finished the native interaction before either side sees a network packet.
+local Anchor = { guest = {} }
+function Anchor.is(a)
+    return Sync.alive(a) and Sync.clsName(a):find("^BP_Spawn_Anchor_") ~= nil
+end
+function Anchor.update(k, loot)
+    local line = "U\t" .. k .. "\t" .. loot
+    if loot == "R|1" and Anchor.is(Sync.deref(k)) then
+        line = line .. (Anchor.guest[k] and "\tguest" or "\thost")
+    end
+    send("host.events", line)
+end
+function Anchor.undo(a)
+    if not Anchor.is(a) then return end
+    local item = a.ItemInstance
+    if not Sync.alive(item) then return end
+    local im = FindFirstOf("BP_InventoryManager_C")
+    if not Sync.alive(im) then return end
+    for _, field in ipairs({"Inventory_PlayerHand", "Inventory_Player"}) do
+        local c = im[field]
+        if Sync.alive(c) then
+            for i = 1, c.Slots:GetArrayNum() do
+                local slot = c.Slots[i]
+                for j = 1, slot.Items:GetArrayNum() do
+                    local it = slot.Items[j]
+                    if Sync.alive(it) and it:GetAddress() == item:GetAddress() then
+                        c:RemoveItem(it)
+                        count("anchor_conflict")
+                        return
+                    end
+                end
+            end
+        end
+    end
+end
+
 local hostTake, hostPut, hostPathAdd -- (below)
 local function hostHandle(t)
     local op, key = t[1], t[2]
@@ -460,7 +497,12 @@ local function hostHandle(t)
         if not done then send("host.events", "NACK\tDETACH\t" .. key .. "\t1\t" .. t[3]) end
     elseif op == "GRAB" then
         -- the guest grabbed a resource (an anchor): taken here, nobody gets it (the next pass sends U R|1)
-        count(Loot.markGrabbed(a) and "req_GRAB_done" or "req_GRAB_already")
+        local accepted = Loot.markGrabbed(a)
+        if accepted and Anchor.is(a) and a.SuccessfullyGrabbed then
+            Anchor.guest[key] = true
+            Anchor.undo(a)
+        end
+        count(accepted and "req_GRAB_done" or "req_GRAB_already")
     elseif op == "TRUNK" then
         -- the guest opened / pried a wreck's trunk: here too (its loot string changes: the next pass sends U)
         local n = Loot.applyStates(a, { [t[3]] = tonumber(t[4]) })
@@ -615,7 +657,7 @@ local function hostFinish()
             if prev[k] == nil then
                 local a = Sync.deref(k)
                 if a then send("host.events", "S\t" .. row(a, loot)) count("ev_S") end
-            elseif prev[k] ~= loot then send("host.events", "U\t" .. k .. "\t" .. loot) count("ev_U") end
+            elseif prev[k] ~= loot then Anchor.update(k, loot) count("ev_U") end
         end
         for k in pairs(prev) do
             if snap[k] == nil then send("host.events", "D\t" .. k) count("ev_D") end
@@ -718,7 +760,7 @@ local function hostLive(deadline)
             if a and not Sync.inPool(a) then
                 local loot = Loot.serialize(a) or ""
                 if loot ~= prev[k] then
-                    send("host.events", "U\t" .. k .. "\t" .. loot)
+                    Anchor.update(k, loot)
                     prev[k] = loot
                     count("ev_U_live")
                 end
@@ -1025,6 +1067,7 @@ local function clientApply(t)
             local okR, r = pcall(reconcileTake, key, a, loot)
             if okR then asks = r else err("reconcile: " .. tostring(r)) end
             applyLoot(a, loot)
+            if loot == "R|1" and t[4] == "host" then Anchor.undo(a) end
             count("ap_U")
         else
             count("ap_U_unmapped")
@@ -3177,6 +3220,7 @@ function M.start(syncModule, r, channelDir, hostListPath)
     pass, dpass, prevPos, hostPos, reverse = nil, nil, {}, {}, {}
     lastPassStart, lastDetectStart, nextPassAt, lastFull = -1e9, -1e9, -1e9, -1e9
     beginPaths, trackGen, lootGen = {}, nil, nil
+    Anchor.guest = {}
     state.applied, state.pending, state.eventsWaiting = {}, {}, 0
     if state.list ~= hostListPath or role == "host" then state.readOff = 0 end
     state.list = hostListPath

@@ -6,6 +6,11 @@ Newest first. The installed mod's version is in files\VERSION.txt of the zip.
 
 0.1.0-alpha23 (being prepared)
 ------------------------------
+Anchors:
+- When both players grab the same anchor, the host confirms one owner.
+  The other player loses only the extra copy from that pedestal.
+  Both players should install this build.
+
 Zone loading:
 - Refresh unloaded loot resources and discard unfinished container updates
   when starting another zone import. Guest loading crashes remain under review.

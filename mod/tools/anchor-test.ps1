@@ -4,7 +4,7 @@
 #   2. the host grabs anchor B: the guest's copy is taken too (U R|1)
 #   (then the ARC deposits, and the fuel barrels: item 37)
 # The grab is the game's own end of a long grab ("Long Grab Complete", the player standing at it).
-param([switch]$Keep, [int]$GuestSeed = 777, [string]$HostSave = "C:\PacificDriveCoop\local\advsave\odsave9.sav", [int]$HostSlot = 9)
+param([ValidateSet('both','guest','host')][string]$Race, [switch]$Keep, [int]$GuestSeed = 777, [string]$HostSave = "C:\PacificDriveCoop\local\advsave\odsave9.sav", [int]$HostSlot = 9)
 $root = "C:\PacificDriveCoop"; $t = "$root\mod\tools"; $inst = "$root\local\instances"
 $hd = "$inst\host\coopdev"; $cd = "$inst\client\coopdev"
 $lib = "CoopSync = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/spawnsync.lua') CoopSyncState = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/statesync.lua')"
@@ -37,6 +37,59 @@ $pick = Send $cd "local o = {} for key, path in pairs(CoopSyncMap or {}) do loca
 "  anchors: $pick"
 $n, $ka, $kb = $pick -split ' '
 Check "the guest has two mapped anchors to test with" ([int]$n -ge 2) $pick
+if ($Race) {
+    function Invoke-AnchorProbe($dir, $op, $when = 0, $offset = 0) {
+        $path = if ($dir -eq $hd) { "'$ka'" } else { "CoopSyncMap['$ka']" }
+        Send $dir "return dofile('$(P $t)/cmds/anchor-race.lua')(CoopSync.deref($path),'$op',$when,$offset)"
+    }
+    foreach ($dir in $hd,$cd) { Invoke-AnchorProbe $dir exit }
+    Start-Sleep 4
+    foreach ($dir in $hd,$cd) {
+        $before = Invoke-AnchorProbe $dir inspect
+        Check "empty hands and untouched pedestal" ($before -eq '0/0/0/false') $before
+        foreach ($offset in 125,-125,100,-100) {
+            Invoke-AnchorProbe $dir aim 0 $offset | Out-Null
+            Start-Sleep 2
+            if ((Invoke-AnchorProbe $dir aimed) -eq 'yes') { break }
+        }
+        Check "aimed at the mapped anchor" ((Invoke-AnchorProbe $dir aimed) -eq 'yes') $dir
+    }
+    $when = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()+8
+    foreach ($dir in $hd,$cd) {
+        if (($Race -eq 'guest' -and $dir -eq $hd) -or ($Race -eq 'host' -and $dir -eq $cd)) { continue }
+        $ready = Invoke-AnchorProbe $dir hold $when 5
+        Check "scheduled actual interact" ($ready -eq 'ready') $ready
+    }
+    Start-Sleep 23
+    $h = Invoke-AnchorProbe $hd inspect
+    $c = Invoke-AnchorProbe $cd inspect
+    "  host: " + (Send $hd "return CoopSyncState.report()")
+    "  client: " + (Send $cd "return CoopSyncState.report()")
+    # The host can already have accepted the guest's request on a fast link.
+    $guestWon = $Race -eq 'guest' -or ($Race -eq 'both' -and $c -match '^1/1/[01]/true$')
+    $winner = if ($guestWon) { $c } else { $h }
+    $other = if ($guestWon) { $h } else { $c }
+    Check "one original anchor in winner's hands" ($winner -match '^1/1/[01]/true$') "host=$h guest=$c"
+    Check "no second inventory item or attached anchor" ($other -eq '0/0/0/true') "host=$h guest=$c"
+    if ($Race -eq 'both') {
+        $firstKey = $ka
+        $ka = $kb
+        $loser = if ($guestWon) { $hd } else { $cd }
+        $holder = if ($guestWon) { $cd } else { $hd }
+        foreach ($offset in 125,-125,100,-100) {
+            Invoke-AnchorProbe $loser aim 0 $offset | Out-Null
+            Start-Sleep 2
+            if ((Invoke-AnchorProbe $loser aimed) -eq 'yes') { break }
+        }
+        Check "other player can target another anchor" ((Invoke-AnchorProbe $loser aimed) -eq 'yes') $ka
+        $ready = Invoke-AnchorProbe $loser hold ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()+4) 5
+        Start-Sleep 18
+        $second = Invoke-AnchorProbe $loser inspect
+        $ka = $firstKey
+        $first = Invoke-AnchorProbe $holder inspect
+        Check "each holds their own distinct anchor" ($ready -eq 'ready' -and $first -match '^1/1/[01]/true$' -and $second -match '^1/1/[01]/true$') "first=$first second=$second"
+    }
+} else {
 $grab = "local a = CoopSync.deref(PATH) local p = FindFirstOf('PlayerController').Pawn local l = a:K2_GetActorLocation() p:K2_SetActorLocation({ X = l.X + 150, Y = l.Y, Z = l.Z + 100 }, false, {}, true) a['Long Grab Complete'](a) return 'grabbed: ' .. tostring(a.SuccessfullyGrabbed)"
 $hItems0 = Send $hd "$st return items"
 
@@ -129,6 +182,7 @@ Start-Sleep 4
 $h = Send $hd $fu; $c = Send $cd $fu; $hr = Send $hd "return CoopSyncState.report()"
 Check "the guest's change reached the host" ($c -match '=0\.50' -and $h -eq $c -and $hr -match 'req_FUEL_done=') "host: $h | guest: $c | host: $hr"
 
+}
 "=== RESULT: $script:pass passed, $script:fail failed -> $(if ($script:fail -eq 0) { 'PASS' } else { 'FAIL' })"
 if (-not $Keep) {
     Get-Process PenDriverPro-Win64-Shipping -ErrorAction SilentlyContinue | Stop-Process -Force
