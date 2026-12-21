@@ -1,7 +1,15 @@
-# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-20)
+# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-21)
 
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
+
+## 2026-12-21 - guest zone import, alpha23 pending
+
+Loot no longer keeps asset wrappers and queued player controllers across frames.
+Eight sequential runs each of sync, nextzone and revisit passed. Quick 47/49.
+Anomaly and seat-measure passed separately, loot-share 7/7. No new guest dump.
+The historical CivCar and radiation event crashes remain unconfirmed. Keep the
+README warning. See the latest NOTES entry for the evidence and offline test.
 
 ## 2026-12-20 - borrower disconnect, alpha23 pending
 

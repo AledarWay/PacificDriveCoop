@@ -17,6 +17,14 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-21 - stale loot resources across sliced imports
+
+The old positive cache returned an expired wrapper on same-path replacement.
+Negative entries also hid assets loaded later. Cache weak handles, look up the
+path on expiry, and discard pending fills and batch state at import start.
+The offline loot-lifetime test failed on the previous code and passes now.
+This fixes the cache defect. Attribution of historical crashes remains open.
+
 ## 2026-12-20 - both cars lost after a link cut during a swap
 
 Missing DV release left owner simulation off and hinge callbacks muted.

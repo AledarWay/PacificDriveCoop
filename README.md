@@ -16,6 +16,9 @@ If a borrowed car loses contact with its driver for 15 seconds, the owner
 regains control. A player in the disconnected peer's car gets out before
 the local copy disappears.
 
+The next build also refreshes unloaded loot assets during zone changes.
+Please keep reporting guest crashes during loading with logs from both players.
+
 ## Features
 
 What works now, all tested in-game:

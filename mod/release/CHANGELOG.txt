@@ -6,6 +6,10 @@ Newest first. The installed mod's version is in files\VERSION.txt of the zip.
 
 0.1.0-alpha23 (being prepared)
 ------------------------------
+Zone loading:
+- Refresh unloaded loot resources and discard unfinished container updates
+  when starting another zone import. Guest loading crashes remain under review.
+
 Borrowed cars:
 - After a connection timeout, both players can get back into their own cars.
   Restore the vehicle simulation and driver door hinge before returning control.

@@ -621,7 +621,9 @@ function M.spawnEntry(e)
     local variant = (e.variant and e.variant ~= "") and findClass(e.variant) or nil
     local ok, a = pcall(function()
         -- 1 = AlwaysSpawn (ignore collisions)
-        local act = GS:BeginDeferredActorSpawnFromClass(FindFirstOf("PlayerController"), cls, xf, 1, nil)
+        local ctx = FindFirstOf("PlayerController")
+        if not usable(ctx) or not usable(cls) then return nil end
+        local act = GS:BeginDeferredActorSpawnFromClass(ctx, cls, xf, 1, nil)
         if not usable(act) then return nil end
         -- a building spawner builds the host's building, not one of its own choosing
         if variant then pcall(function() act.SpecificVariantOverride = variant end) end
@@ -764,7 +766,9 @@ local function spawnDress(e)
     local cls = findClass(e.cls)
     if not cls then return nil end
     local ok, a = pcall(function()
-        local act = GS:BeginDeferredActorSpawnFromClass(FindFirstOf("PlayerController"), cls, xf, 1, nil)
+        local ctx = FindFirstOf("PlayerController")
+        if not usable(ctx) or not usable(cls) then return nil end
+        local act = GS:BeginDeferredActorSpawnFromClass(ctx, cls, xf, 1, nil)
         return GS:FinishSpawningActor(act, xf)
     end)
     if not (ok and alive(a)) then return nil end
@@ -1073,7 +1077,7 @@ local function importSteps(path)
                 local e = list[job.li]
                 job.li = job.li + 1
                 local a = e.loot ~= "" and e.actorPath and M.deref(e.actorPath) or nil
-                if a and not Loot.same(a, e.loot) then
+                if usable(a) and not Loot.same(a, e.loot) then
                     local ok, err = pcall(function() Loot.apply(a, e.loot) end)
                     if not ok then CoopSyncLootErr = tostring(err) end
                     if M.overBudget() then return false end

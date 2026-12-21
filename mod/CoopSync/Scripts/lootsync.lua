@@ -9,7 +9,7 @@ local M = {}
 local SFO = StaticFindObject
 if CoopNative_HasPath then SFO = function(p) if CoopNative_HasPath(p) then return StaticFindObject(p) end return nil end end
 
-local KSL = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+
 -- same rule as spawnsync usable(): skip objects the GC already flagged Unreachable
 local UNREACHABLE = EInternalObjectFlags and EInternalObjectFlags.Unreachable or nil
 local DEAD = UNREACHABLE and EInternalObjectFlags.PendingKill and (UNREACHABLE | EInternalObjectFlags.PendingKill) or nil
@@ -17,7 +17,7 @@ local function alive(o)
     if not (o and o:IsValid()) then return false end
     if DEAD then return not o:HasAnyInternalFlags(DEAD) end -- one native flag test, no UFunction call
     if UNREACHABLE and o:HasAnyInternalFlags(UNREACHABLE) then return false end
-    return KSL:IsValid(o)
+    return SFO("/Script/Engine.Default__KismetSystemLibrary"):IsValid(o)
 end
 local function path(o) return (alive(o) or (o and o:IsValid())) and (o:GetFullName():gsub("^%S+ ", "")) or "" end
 
@@ -133,9 +133,21 @@ M.setItemFuel = setItemFuel
 -- This is deliberately NOT part of the W| item spec: every loot compare (adoption, import same(), the change pass)
 -- matches by archetype + contents, and the two sides' health drifts from their own physics. It rides as its own tab
 -- field instead: the last field of the client's DROP request and of the host's direct-drop S row.
-local HCOMP
+-- A sliced import can span GC. A weak miss must resolve the path again:
+-- the replacement can already be live under the same name.
+local refs = {}
+local function asset(p)
+    local h = refs[p]
+    local o = h and CoopNative_Get(h)
+    if o then return o end
+    refs[p] = nil
+    o = SFO(p)
+    if not alive(o) then return nil end
+    if CoopNative_RefPath and CoopNative_Get then refs[p] = CoopNative_RefPath(p) end
+    return o
+end
 local function healthComp(a)
-    HCOMP = HCOMP or SFO("/Game/Gameplay/Inventory/GenericItemProperties/Components/BP_HealthComponent.BP_HealthComponent_C")
+    local HCOMP = asset("/Game/Gameplay/Inventory/GenericItemProperties/Components/BP_HealthComponent.BP_HealthComponent_C")
     if not (HCOMP and HCOMP:IsValid()) then return nil end
     local ok, c = pcall(function() return a:GetComponentByClass(HCOMP) end)
     return ok and c and c:IsValid() and c or nil
@@ -294,15 +306,9 @@ M.isItemActor = isItemActor
 -- (SuccessfullyGrabbed). Taken on the other side the game's way with nobody grabbing: "Long Grab Complete" with no
 -- grabber marks it taken (got, AnchorRemoved, the grab mesh hidden) and hands no item to anyone (probed 2026-11-01).
 local GRAB_CLS = "/Game/Gameplay/Resources/BP_Spawn_Resource_GrabBase.BP_Spawn_Resource_GrabBase_C"
-local grabCls
 local function isGrab(a)
-    if not (grabCls and grabCls:IsValid()) then
-        grabCls = nil
-        if CoopNative_HasPath and not CoopNative_HasPath(GRAB_CLS) then return false end
-        grabCls = StaticFindObject(GRAB_CLS)
-        if not (grabCls and grabCls:IsValid()) then grabCls = nil return false end
-    end
-    return a:IsA(grabCls)
+    local grabCls = asset(GRAB_CLS)
+    return grabCls ~= nil and a:IsA(grabCls)
 end
 local function grabbed(a)
     local ok, v = pcall(function() return a.SuccessfullyGrabbed end)
@@ -409,23 +415,18 @@ function M.endPass() ownedBy = nil partsByParent = nil end
 ---------------------------------------------------------------------------------------------------
 -- import
 
-local cache = {}
--- a new import: assets found for an earlier world may be unloaded since (a cached one crashed a late join)
-function M.resetCache() cache = {} end
 local function find(p)
     if p == nil or p == "" then return nil end
-    if cache[p] ~= nil then return cache[p] or nil end
-    local o = SFO(p)
-    if not (o and o:IsValid()) then
+    local o = asset(p)
+    if not o then
         local pkg = p:gsub("%.[^.]+$", "")
         for _, q in ipairs({ pkg .. "." .. pkg:match("[^/]+$"), pkg, p }) do
             pcall(function() LoadAsset(q) end)
-            o = SFO(p)
-            if o and o:IsValid() then break end
+            o = asset(p)
+            if o then break end
         end
     end
-    cache[p] = (o and o:IsValid()) and o or false
-    return cache[p] or nil
+    return o
 end
 
 -- split respecting {...} nesting
@@ -439,7 +440,7 @@ local function splitTop(s, sep)
     return out
 end
 
-local IBL = StaticFindObject("/Script/PenDriverInventory.Default__InventoryBlueprintLibrary")
+local IBL = "/Script/PenDriverInventory.Default__InventoryBlueprintLibrary"
 local stats
 
 -- An item's sub-containers (a toolbox's contents) are objects with the item as outer and no other way to them
@@ -449,13 +450,21 @@ local stats
 local fillContainer
 local subQueue = {}
 local batch = 0 -- > 0: inside beginBatch / endBatch (the import): one fillDeferred at the end
+-- An interrupted job may never have reached endBatch or flushed its queues.
+function M.resetCache()
+    refs, subQueue, batch = {}, {}, 0
+    ownedBy, partsByParent = nil, nil
+    CoopSyncLootPending, CoopSyncTrunkPending = {}, {}
+end
 local function makeItem(spec, ctx)
     local body, fuel = spec:match("^(.*)%*(%-?[%d.]+)$")
     if body then spec = body end
     local archPath, subs = spec:match("^([^{]*)(.*)$")
     local arch = find(archPath)
     if not arch then stats.missing[archPath] = true stats.failed = stats.failed + 1 return nil end
-    local inst = IBL:CreateItemInstance(ctx, arch, 4)
+    local lib = asset(IBL)
+    if not lib or not alive(ctx) then stats.failed = stats.failed + 1 return nil end
+    local inst = lib:CreateItemInstance(ctx, arch, 4)
     if not (inst and inst:IsValid()) then stats.failed = stats.failed + 1 return nil end
     stats.items = stats.items + 1
     -- (its fuel: the archetype's comes otherwise)
@@ -463,7 +472,7 @@ local function makeItem(spec, ctx)
         if setItemFuel(inst, tonumber(fuel)) then stats.fuelSet = (stats.fuelSet or 0) + 1 else stats.fuelFailed = (stats.fuelFailed or 0) + 1 end
     end
     -- the instance may have created its own (random) sub-containers: overwritten in order by fillDeferred
-    if subs ~= "" then subQueue[#subQueue + 1] = { key = inst:GetFullName(), subs = subs, ctx = ctx } end
+    if subs ~= "" then subQueue[#subQueue + 1] = { key = inst:GetFullName(), subs = subs } end
     return inst
 end
 -- containers by outer (full name), one search over all of them (keys: the outers wanted, native only: a C++ walk
@@ -501,9 +510,10 @@ function M.fillDeferred()
         local keys = {}
         for _, e in ipairs(q) do keys[#keys + 1] = e.key end
         local by = containersByOuter(keys)
+        local ctx = FindFirstOf("PlayerController")
         for _, e in ipairs(q) do
             local owned = by[e.key] or {}
-            for i, cs in ipairs(splitTop(e.subs:sub(2, -2), "^")) do if owned[i] then fillContainer(owned[i], cs, e.ctx) end end
+            for i, cs in ipairs(splitTop(e.subs:sub(2, -2), "^")) do if owned[i] then fillContainer(owned[i], cs, ctx) end end
             -- (no yield here: "by" holds containers found this frame)
         end
     end
@@ -551,6 +561,7 @@ end
 -- host's exact stacks we temporarily mark existing slots full while adding the first item of a stack.
 -- (Never call SetNumSlots on these containers: it inserts null slots and RemoveAllItems then crashes.)
 fillContainer = function(c, spec, ctx)
+    if not alive(c) or not alive(ctx) then stats.failed = stats.failed + 1 return end
     local layoutPath, body = spec:match("^([^!]*)!(.*)$")
     if not layoutPath then layoutPath, body = "", spec end
     if layoutPath ~= "" and path(c.Layout) ~= layoutPath then
@@ -602,10 +613,11 @@ local function applyTemplate(a, spec, ctx)
         local socket, cls, item, mesh = ps:match("^([^=]*)=([^@]*)@(.*)@([^@]*)$")
         local partClass = find(cls)
         local inst = makeItem(item, ctx)
-        local archPath = item:match("^([^{]*)")
-        if partClass and inst then
+        local archPath = item:match("^([^{*]*)")
+        local arch, partMesh = find(archPath), find(mesh)
+        if alive(a) and alive(partClass) and alive(inst) and alive(arch) then
             local ok, err = pcall(function()
-                a:AttachTemplatePart(FName(socket), { Archetype = find(archPath), ArchetypeOverride = nil, PartClass = partClass, Mesh = find(mesh) }, inst)
+                a:AttachTemplatePart(FName(socket), { Archetype = arch, ArchetypeOverride = nil, PartClass = partClass, Mesh = partMesh }, inst)
             end)
             if ok then stats.parts = stats.parts + 1 else stats.failed = stats.failed + 1 stats.err = tostring(err) end
         else
@@ -693,6 +705,7 @@ function M.apply(a, loot)
 end
 applyOne = function(a, loot)
     local ctx = FindFirstOf("PlayerController")
+    if not alive(a) or not alive(ctx) then stats.failed = stats.failed + 1 return end
     local kind, spec = loot:match("^(%u)|(.*)$")
     if kind == "C" then
         local isOpen = spec:sub(-2) == "#O"
@@ -744,6 +757,7 @@ function M.applyDiff(a, loot)
     local spec = body:sub(3)
     if next(states) then CoopSyncTrunkPending[#CoopSyncTrunkPending + 1] = { path = refOf(a), states = states } end
     local ctx = FindFirstOf("PlayerController")
+    if not alive(a) or not alive(ctx) then stats.failed = stats.failed + 1 return end
     local want = {}
     for _, ps in ipairs(spec == "" and {} or splitTop(spec, "~")) do
         local socket = ps:match("^([^=]*)=")

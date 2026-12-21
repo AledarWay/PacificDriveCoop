@@ -60,6 +60,9 @@ Run `-Only nextzone,staybehind,staybehind-silent` for guest-first and host-first
 The silent variant disables gate collision on the guest. Check for one recovery in
 hitches.log and count direct save loads as well as engine travel. All three use NetLink.
 
+Run `tools\lua\lua54.exe mod\tools\loot-lifetime-test.lua` from the repository root
+for offline asset replacement and cancelled import checks. For in-game coverage
+use `-Only sync,nextzone,revisit` in eight sequential batches.
 Use `-Only borrow-host,borrow-guest,borrow-disconnect` for link loss while
 one or both players drive borrowed cars. These tests stop the test relay.
 For high-speed late exits run -Only staybehind-fast,staybehind-fast-silent outside Quick.

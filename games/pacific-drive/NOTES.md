@@ -5082,3 +5082,23 @@ handle, seat, controls, simulation, door alignment, callbacks and part state.
 Before recovery 37/42 passed. Final mutual swaps passed 52/52 four times.
 With 120 ms delay, 40 ms jitter and 1% loss the host-only and guest-only runs
 passed 41/41 each, mutual 52/52. No Steam rejoin or trunk content test here.
+
+## 2026-12-21 - guest zone import and object lifetime
+
+Rechecked client dumps with cdb and current build symbols. November 17 dumps
+11A0C582 and D369E7D9 both read 0x1e3080200. December 12 dump 91D9C190
+failed inside UE4SS ProcessEvent while reading the calling object's dispatch
+table. The last event marker was a radiation spawn, following CivCar and
+SciTruck updates. Neither the marker nor the stacks identify a specific Lua
+object. The older cached-only spawn resolver had already been reverted.
+
+The offline test reproduces stale lookup on the old lootsync and covers
+same-path replacement, pending kill, late loading, interrupted batch reset
+and the fallback without native handles. Reacquire the controller per fill,
+validate dependencies before modifying containers or spawning actors, and
+keep the weak lookup fallback. Do not retain asset wrappers between slices.
+
+Local zone-refs-1 through zone-refs-8 each passed sync, nextzone 23/23 and
+revisit 11/11. Each sync imported 674 wreck parts and 1356 items with zero
+loot failures. Quick 47/49, then anomaly 9/9, seat-measure 2/2 and loot-share
+7/7 separately. No new guest dump. No two-PC verification or crash-rate claim.
