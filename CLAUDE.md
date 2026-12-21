@@ -60,6 +60,8 @@ Run `-Only nextzone,staybehind,staybehind-silent` for guest-first and host-first
 The silent variant disables gate collision on the guest. Check for one recovery in
 hitches.log and count direct save loads as well as engine travel. All three use NetLink.
 
+Use `-Only anchor-arc,anchor-throw,anchor-confirm -Lag 900,100,2` to test
+early use, confirmed deposit and replay of the original guest request.
 Use `-Only anchor-race,anchor-host,anchor-guest -Lag 900,100,2` for actual
 hold interactions at the pedestal. The older anchor test covers throws and ARC.
 Run `tools\lua\lua54.exe mod\tools\loot-lifetime-test.lua` from the repository root

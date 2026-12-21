@@ -8,7 +8,8 @@ Newest first. The installed mod's version is in files\VERSION.txt of the zip.
 ------------------------------
 Anchors:
 - When both players grab the same anchor, the host confirms one owner.
-  The other player loses only the extra copy from that pedestal.
+  The guest receives the anchor after confirmation, so a disputed copy
+  cannot be thrown or used to charge the ARC while the decision is in flight.
   Both players should install this build.
 
 Zone loading:

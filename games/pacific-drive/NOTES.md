@@ -5122,3 +5122,20 @@ local/anchor-net-1 through -8 passed 11/11 twice at each relay setting
 Host-only and guest-only at 900/100/2 passed 8/8 each. Quick 48/50 with
 both physics failures passing separately. Pending live check for a throw
 or deposit during the prediction window. Reconciliation covers inventory only.
+
+## 2026-12-22 - hold predicted anchor until awarded
+
+Old build at 900/100/2 allowed early throw and charged both ARCs from zero
+to 1.2 and 1.0 in the contested deposit case. The post-grab hook removes only
+the exact guest item. Its weak handle and inventory field are scoped to this
+visit. Host replies immediately even for a repeated GRAB. A confirmed pickup
+retries delivery if the destination is unavailable. Replayed confirmation
+after deposit does not recreate the spent item.
+
+Three relay profiles (150/50/1, 450/60/1, 900/100/2) passed 13 + 13 + 12
+checks each, logs in local/anchor-use-*. Quick passed 50/50. The timed probe
+checks availability immediately after the pedestal changes state. It calls
+the game deposit logic or simulates a throw only if the item is available.
+The positive deposit control removes the original from the hand first since
+AddingAnchorCompleteLogic only charges. Live animations and a lost connection
+during confirmation remain to be tested. Charge amounts may differ per car.

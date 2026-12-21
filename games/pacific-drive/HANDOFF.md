@@ -1,7 +1,14 @@
-# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-21)
+# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-22)
 
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
+
+## 2026-12-22 - guest anchor confirmation, alpha23 pending
+
+Quick 50/50. Early ARC, throw and confirmation passed 38/38 at each of
+150/50/1, 450/60/1 and 900/100/2. Check on Steam with real throw and deposit
+animations, including disconnect before confirmation. The test drives the
+real grab but simulates immediate consumption through inventory and ARC calls.
 
 ## 2026-12-21 - simultaneous anchor grabs, alpha23 pending
 

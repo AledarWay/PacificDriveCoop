@@ -4,7 +4,7 @@
 #   2. the host grabs anchor B: the guest's copy is taken too (U R|1)
 #   (then the ARC deposits, and the fuel barrels: item 37)
 # The grab is the game's own end of a long grab ("Long Grab Complete", the player standing at it).
-param([ValidateSet('both','guest','host')][string]$Race, [switch]$Keep, [int]$GuestSeed = 777, [string]$HostSave = "C:\PacificDriveCoop\local\advsave\odsave9.sav", [int]$HostSlot = 9)
+param([ValidateSet('arc','throw')][string]$Early, [ValidateSet('both','guest','host')][string]$Race, [switch]$Keep, [int]$GuestSeed = 777, [string]$HostSave = "C:\PacificDriveCoop\local\advsave\odsave9.sav", [int]$HostSlot = 9)
 $root = "C:\PacificDriveCoop"; $t = "$root\mod\tools"; $inst = "$root\local\instances"
 $hd = "$inst\host\coopdev"; $cd = "$inst\client\coopdev"
 $lib = "CoopSync = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/spawnsync.lua') CoopSyncState = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/statesync.lua')"
@@ -54,13 +54,22 @@ if ($Race) {
         }
         Check "aimed at the mapped anchor" ((Invoke-AnchorProbe $dir aimed) -eq 'yes') $dir
     }
+    $charge = "local a,b={},{} FindFirstOf('BP_Carpart_Internal_GobblerScreen_C'):GetAnchorCharge(a,b) return string.format('%.3f',a.CurrentCharge)"
+    if ($Early) { $h0 = Send $hd $charge; $c0 = Send $cd $charge }
     $when = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()+8
     foreach ($dir in $hd,$cd) {
         if (($Race -eq 'guest' -and $dir -eq $hd) -or ($Race -eq 'host' -and $dir -eq $cd)) { continue }
-        $ready = Invoke-AnchorProbe $dir hold $when 5
+        $action = if ($Early -and $dir -eq $cd) { $Early } else { 'hold' }
+        $ready = Invoke-AnchorProbe $dir $action $when 5
         Check "scheduled actual interact" ($ready -eq 'ready') $ready
     }
     Start-Sleep 23
+    if ($Early) {
+        $result = Invoke-AnchorProbe $cd result
+        Check "guest cannot use unconfirmed anchor" ($result -eq 'blocked') $result
+        $h1 = Send $hd $charge; $c1 = Send $cd $charge
+        Check "neither ARC gained charge" ($h0 -match '^[0-9.]+' -and $c0 -match '^[0-9.]+' -and $h0 -eq $h1 -and $c0 -eq $c1) "host=$h0->$h1 guest=$c0->$c1"
+    }
     $h = Invoke-AnchorProbe $hd inspect
     $c = Invoke-AnchorProbe $cd inspect
     "  host: " + (Send $hd "return CoopSyncState.report()")
@@ -71,6 +80,22 @@ if ($Race) {
     $other = if ($guestWon) { $h } else { $c }
     Check "one original anchor in winner's hands" ($winner -match '^1/1/[01]/true$') "host=$h guest=$c"
     Check "no second inventory item or attached anchor" ($other -eq '0/0/0/true') "host=$h guest=$c"
+    if ($Early -and $Race -eq 'guest' -and $guestWon -and $winner -match '^1/1/') {
+        Invoke-AnchorProbe $cd deposit
+        Start-Sleep 8
+        $h2 = Send $hd $charge; $c2 = Send $cd $charge
+        $after = Invoke-AnchorProbe $cd inspect
+        # Replay the original relay request after the deposit. Do not generate a
+        # new item or bypass the normal host request handler.
+        $retry = Get-Content "$cchan/client.requests" | Where-Object { $_.EndsWith("`tGRAB`t$ka") } | Select-Object -First 1
+        if ($retry) { [IO.File]::AppendAllText("$cchan/client.requests", "$retry`n") }
+        Start-Sleep 8
+        $again = Invoke-AnchorProbe $cd inspect
+        $reply = Send $cd "return CoopSyncState.report()"
+        $report = Send $hd "return CoopSyncState.report()"
+        Check "retry did not grant another anchor" ($retry -and $report -match 'req_GRAB_already=\d+' -and $reply -match 'anchor_confirm=1\b' -and $after -eq '0/0/0/true' -and $again -eq $after) "after=$after retry=$again"
+        Check "confirmed guest anchor charges both ARCs once" ([double]$h2 -gt [double]$h0 -and [double]$c2 -gt [double]$c0 -and $report -match 'req_GOB_done=1\b') "host=$h2 guest=$c2"
+    }
     if ($Race -eq 'both') {
         $firstKey = $ka
         $ka = $kb

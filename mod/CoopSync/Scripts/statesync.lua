@@ -367,9 +367,7 @@ function Anchor.update(k, loot)
     end
     send("host.events", line)
 end
-function Anchor.undo(a)
-    if not Anchor.is(a) then return end
-    local item = a.ItemInstance
+function Anchor.locate(item)
     if not Sync.alive(item) then return end
     local im = FindFirstOf("BP_InventoryManager_C")
     if not Sync.alive(im) then return end
@@ -381,14 +379,22 @@ function Anchor.undo(a)
                 for j = 1, slot.Items:GetArrayNum() do
                     local it = slot.Items[j]
                     if Sync.alive(it) and it:GetAddress() == item:GetAddress() then
-                        c:RemoveItem(it)
-                        count("anchor_conflict")
-                        return
+                        return field, c
                     end
                 end
             end
         end
     end
+end
+
+function Anchor.undo(a, pending)
+    if not Anchor.is(a) then return end
+    local item = a.ItemInstance
+    local field, c = Anchor.locate(item)
+    if not field then return end
+    c:RemoveItem(item)
+    count(pending and "anchor_wait" or "anchor_conflict")
+    return field
 end
 
 local hostTake, hostPut, hostPathAdd -- (below)
@@ -496,11 +502,17 @@ local function hostHandle(t)
         -- (taken off here first: the guest's copy of the part is a duplicate - lag test 150 ms, both took one wheel)
         if not done then send("host.events", "NACK\tDETACH\t" .. key .. "\t1\t" .. t[3]) end
     elseif op == "GRAB" then
-        -- the guest grabbed a resource (an anchor): taken here, nobody gets it (the next pass sends U R|1)
         local accepted = Loot.markGrabbed(a)
-        if accepted and Anchor.is(a) and a.SuccessfullyGrabbed then
-            Anchor.guest[key] = true
-            Anchor.undo(a)
+        if Anchor.is(a) and a.SuccessfullyGrabbed then
+            if accepted then
+                Anchor.guest[key] = true
+                Anchor.undo(a)
+            end
+            -- Respond even on a retry. The ordinary pass may already have
+            -- sent the taken flag before this request reached the host.
+            Anchor.update(key, "R|1")
+            if prev and prev[key] then prev[key] = "R|1" end
+            if pass and pass.snap[key] then pass.snap[key] = "R|1" end
         end
         count(accepted and "req_GRAB_done" or "req_GRAB_already")
     elseif op == "TRUNK" then
@@ -1028,6 +1040,66 @@ local function reconcileTake(key, a, newLoot)
     return asks
 end
 
+-- Only the guest predicts a pickup. A late rollback cannot undo a throw
+-- or ARC charge. Keep the original item on its pedestal until the host replies.
+function Anchor.hold(a)
+    if M.stopped or role ~= "client" or LH.quiet or not Anchor.is(a) then return end
+    local key = reverse[Sync.ref(a)]
+    if not key or state.applied[key] ~= "R|0" or Anchor.wait[key] or not a.SuccessfullyGrabbed then return end
+    local item = a.ItemInstance
+    if not Sync.alive(item) then return end
+    local h = CoopNative_RefPath(Sync.ref(item))
+    if not h then return end
+    local field = Anchor.undo(a, true)
+    if not field then return end
+    Anchor.wait[key] = { h = h, field = field }
+    if not state.pending[key] then request(key, "GRAB\t" .. key) end
+end
+
+function Anchor.install()
+    if role ~= "client" or not CoopNative_Get or not CoopNative_RefPath then return end
+    local a = FindFirstOf("BP_Spawn_Anchor_Base_01_C")
+    if not Sync.alive(a) then return end
+    local cls = a:GetClass()
+    while cls and cls:IsValid() do
+        if cls:GetFName():ToString() == "BP_Spawn_Anchor_Base_01_C" then
+            local path = Sync.ref(cls) .. ":Long Grab Complete"
+            if not (Anchor.hooked and CoopNative_Get(Anchor.hooked)) then
+                Hook(path, function(ctx) Anchor.hold(ctx:get()) end)
+                Anchor.hooked = CoopNative_RefPath(Sync.ref(cls))
+            end
+            return
+        end
+        cls = cls:GetSuperStruct()
+    end
+end
+
+function Anchor.deliver(key, pending)
+    pending.retry = now() + 0.5
+    local item = CoopNative_Get(pending.h)
+    if not item then Anchor.wait[key] = nil count("anchor_missing") return end
+    local im = FindFirstOf("BP_InventoryManager_C")
+    if not Sync.alive(im) then return end
+    if not Anchor.locate(item) then
+        local c = im[pending.field]
+        if not Sync.alive(c) then return end
+        c:AddItem(item, true)
+        if not Anchor.locate(item) then return end
+    end
+    Anchor.wait[key] = nil
+    count("anchor_confirm")
+end
+
+function Anchor.finish(key, a, winner)
+    if winner == "host" then
+        Anchor.wait[key] = nil
+        if a then Anchor.undo(a) end
+        return
+    end
+    local pending = Anchor.wait[key]
+    if pending and not pending.retry then Anchor.deliver(key, pending) end
+end
+
 local function clientApply(t)
     local op = t[1]
     if op:sub(1, 1) == "H" then HZ.clientApply(t) return end
@@ -1067,11 +1139,11 @@ local function clientApply(t)
             local okR, r = pcall(reconcileTake, key, a, loot)
             if okR then asks = r else err("reconcile: " .. tostring(r)) end
             applyLoot(a, loot)
-            if loot == "R|1" and t[4] == "host" then Anchor.undo(a) end
             count("ap_U")
         else
             count("ap_U_unmapped")
         end
+        if loot == "R|1" then Anchor.finish(key, a, t[4]) end
         state.applied[key] = loot
         state.pending[key] = nil
         for _, line in ipairs(asks) do request(key, line) end
@@ -3088,6 +3160,9 @@ local function coalesce()
     return dropped
 end
 local function clientFrame(deadline)
+    for key, pending in pairs(Anchor.wait) do
+        if pending.retry and now() >= pending.retry then Anchor.deliver(key, pending) end
+    end
     if CoopSyncTraceNote then CoopSyncTraceNote(clientFrame) end
     local t0 = pstart()
     local got = receive("host.events")
@@ -3220,7 +3295,7 @@ function M.start(syncModule, r, channelDir, hostListPath)
     pass, dpass, prevPos, hostPos, reverse = nil, nil, {}, {}, {}
     lastPassStart, lastDetectStart, nextPassAt, lastFull = -1e9, -1e9, -1e9, -1e9
     beginPaths, trackGen, lootGen = {}, nil, nil
-    Anchor.guest = {}
+    Anchor.guest, Anchor.wait = {}, {}
     state.applied, state.pending, state.eventsWaiting = {}, {}, 0
     if state.list ~= hostListPath or role == "host" then state.readOff = 0 end
     state.list = hostListPath
@@ -3284,6 +3359,8 @@ function M.start(syncModule, r, channelDir, hostListPath)
     hop("state start hooks", tH)
     if not okH then err("hazard hooks: " .. tostring(eH)) end
     LH.dirty, LH.inv, LH.on = {}, false, true
+    local okA, eA = pcall(Anchor.install)
+    if not okA then err("anchor hook: " .. tostring(eA)) end
     local okG, eG = pcall(hookGobbler)
     local okX, eX = pcall(hookExit)
     local okSt, eSt = pcall(STORM.hook)

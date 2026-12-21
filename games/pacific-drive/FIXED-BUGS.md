@@ -17,6 +17,14 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-22 - contested anchor spent before host confirmation
+
+At 900 ms a guest could consume the local item before rollback, which charged
+both ARCs while the host kept the original. Hold the guest pickup out of
+inventory until the host decides. Return the exact item on success. A repeated
+request after a confirmed deposit must leave both inventories empty of that item.
+Tests cover anchor-arc, anchor-throw and anchor-confirm.
+
 ## 2026-12-21 - one pedestal left both players holding an anchor
 
 Real simultaneous holds produced two local hand items. Marking the pedestal
