@@ -6,6 +6,10 @@ Newest first. The installed mod's version is in files\VERSION.txt of the zip.
 
 0.1.0-alpha23 (being prepared)
 ------------------------------
+Cars:
+- Refitting a part on the other car no longer loses it when an old equipment update arrives during the transfer.
+- Faster updates when the other player removes or refits a part on their car.
+
 Zone exits:
 - The guest now removes extra exit portals generated after loading once all host exits are present.
   The selected exit stays available.

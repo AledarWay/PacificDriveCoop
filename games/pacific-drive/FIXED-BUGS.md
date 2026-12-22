@@ -17,6 +17,19 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-22 - refitted wheel lost before EX
+
+Replaying the owner's prior EQ immediately after TransferSingleIntoSlot left both inventory and slot empty.
+The EX watcher had not seen the change yet. In _applyEquip preserve a local transfer when EQ still matches
+the old baseline. Leave the baseline unchanged for watchEquip. A missing part must be held by the player
+to qualify. twin-put-on injects this ordering on both twins.
+
+## 2026-12-22 - rapid part changes invisible on the other car
+
+The two-second EQ scan could miss a whole remove/refit cycle. Scan every 400 ms with the same
+change detection and ten-second refresh. The peer saw all 24 changes in the lagged twin-equip run.
+Two changes within one scan can still collapse into one snapshot.
+
 ## 2026-12-22 - extra guest exits after import
 
 Creating two guest portals after import left five exits against three on the host even after two picks.

@@ -3,6 +3,12 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-22 - fast part swaps, alpha23 pending
+
+EQ polls every 400 ms. Preserve local inventory transfers before EX even on a repeated owner snapshot. Run -Only twin-equip -Fps 15 -Lag 120,40,1. Passed 33/33.
+The reproducible late roll was a floating test car. Verify the original report on two PCs with
+normal parking, including dropping a part between cars. No game physics changes.
+
 ## 2026-12-22 - late guest exits, alpha23 pending
 
 Run -Only portal,portal-late,entry-repeat -Fps 15 -Lag 120,40,1. Passed 5/5, 8/8 and 2/2 on the local pair.

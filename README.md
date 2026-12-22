@@ -54,6 +54,8 @@ What works now, all tested in-game:
   - Your own game drives the car, so there is no input delay.
 - Doors, the trunk and the hood open and shut for both players. Paint, part wear (dents, scorch, radiation), the
   dashboard readings and the radio (the same track at the same moment) match on both sides.
+- When you remove or refit a car part, the other player sees the change on your car.
+  Very fast swaps can show only the final state.
 - Both cars can take damage in a collision and lose parts. Each game calculates damage to its own car.
   A car hitting a player knocks them away and hurts them.
 - The other player's trunk and racks belong to them: what you put there ends up with them.

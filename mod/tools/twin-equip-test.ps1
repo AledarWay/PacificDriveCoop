@@ -28,16 +28,18 @@ function Check($name, [bool]$ok, $detail) {
     "  [{0}] {1} -- {2}" -f $(if ($ok) { 'PASS' } else { 'FAIL' }), $name, $detail
 }
 # look at the twin's part in slot $slot until the game highlights that slot, then hold SwapEquipment 3 s
-function TakeOff($dir, [string]$short, [string]$full) {
+function TakeOff($dir, [string]$short, [string]$full, [switch]$Own) {
+    $target = if ($Own) { 'OWN' } else { 'TWIN' }
+    $ownLua = $Own.ToString().ToLowerInvariant()
     $h = ''
     # (the part's middle, then the slot's point - where the game's spot for it is - at a few heights, as a player moves
     # the mouse until the prompt shows)
     foreach ($try in 'false 0', 'false -25', 'false 25', 'true 0', 'true -25', 'true 25', 'false -45', 'false 45') {
         $atSlot, $dz = $try -split ' '
-        $lk = (Probe $dir "LOOK_AT_SLOT = $atSlot LOOK_DZ = $dz LOOK_SLOT = '$short'" "twin-parts-look.lua") -split "`n" | Select-Object -Last 1
+        $lk = (Probe $dir "LOOK_OWN = $ownLua LOOK_AT_SLOT = $atSlot LOOK_DZ = $dz LOOK_SLOT = '$short'" "twin-parts-look.lua") -split "`n" | Select-Object -Last 1
         Start-Sleep 1
         $h = Probe $dir "" "highlight-now.lua"
-        if ($h -match "car=TWIN slot=$([regex]::Escape($full))") {
+        if ($h -match "car=$target slot=$([regex]::Escape($full))") {
             Send $dir "local p = FindFirstOf('PlayerController').Pawn p['Command SwapEquipment'](p, true) Dev.after(3000, function() local q = FindFirstOf('PlayerController').Pawn q['Command SwapEquipment'](q, false) end) return 'swap held'" | Out-Null
             Start-Sleep 6
             return "aimed dz=$dz, swap held"
@@ -75,7 +77,7 @@ Check "guest: the twin's slot is empty, the wheel in its inventory" ((TwinSlot $
 Check "host: its real car lost that wheel" ((RealSlot $hd $w) -eq '-') "host real=$(RealSlot $hd $w)"
 
 "=== 3. the guest puts the wheel back on"
-"  guest: " + (Probe $cd "PUT_SLOT = '$w'" "twin-put-on.lua")
+"  guest: " + (Probe $cd "PUT_OWN = false PUT_SLOT = '$w'" "twin-put-on.lua")
 Start-Sleep 5
 Check "host: its real car has the wheel again" ((RealSlot $hd $w) -eq 'IA_Attach_Wheel_Basic') "host real=$(RealSlot $hd $w)"
 Check "guest: the twin keeps it, the inventory gave it" ((TwinSlot $cd $w) -match 'IA_Attach_Wheel_Basic' -and [int](InvCount $cd 'Wheel') -eq 0) "twin=$(TwinSlot $cd $w) wheels=$(InvCount $cd 'Wheel')"
@@ -95,32 +97,71 @@ Check "guest: its real car lost that wheel" ((RealSlot $cd $w2) -eq '-') "guest 
 Start-Sleep 5
 Check "guest: the host car's twin seat frame is empty" ((TwinSlot $cd 'Car.Equip.Attachments.BackSeatLeft') -eq '-') "twin=$(TwinSlot $cd 'Car.Equip.Attachments.BackSeatLeft')"
 "=== 6. the host takes parts off its own car and puts them back, the guest's car right beside it (owner's two-games test 2026-11-11: the guest's car jerked, it even turned over)"
-"  guest's car beside the host's: " + (Send $cd "local own = CoopPlayers.twinModule().ownCar() own:K2_SetActorLocationAndRotation($(Send $hd "local c = CoopPlayers.twinModule().ownCar() local KML = StaticFindObject('/Script/Engine.Default__KismetMathLibrary') local w = KML:TransformLocation(c:GetTransform(), { X = 0, Y = 330, Z = 60 }) local r = c:K2_GetActorRotation() return string.format('{X=%.1f,Y=%.1f,Z=%.1f}, { Pitch = 0, Yaw = %.1f, Roll = 0 }', w.X, w.Y, w.Z, r.Yaw)"), false, {}, true) own.RootComponent:SetPhysicsLinearVelocity({ X = 0, Y = 0, Z = 0 }, false, FName('None')) return 'beside'")
-Start-Sleep 6
-# (the guest's car every 50 ms: its largest move and turn from where it stood)
-Send $cd "JW = { d = 0, r = 0 } local own = CoopPlayers.twinModule().ownCar() local l0, r0 = own:K2_GetActorLocation(), own:K2_GetActorRotation() local t0 = os.clock() local h h = LoopInGameThreadWithDelay(50, function() if os.clock() - t0 > 24 then CancelDelayedAction(h) return end local l, r = own:K2_GetActorLocation(), own:K2_GetActorRotation() JW.d = math.max(JW.d, math.sqrt((l.X - l0.X) ^ 2 + (l.Y - l0.Y) ^ 2 + (l.Z - l0.Z) ^ 2)) JW.r = math.max(JW.r, math.abs(r.Pitch - r0.Pitch) + math.abs(r.Roll - r0.Roll) + math.abs(((r.Yaw - r0.Yaw) % 360 + 540) % 360 - 180)) end) return 'watching'" | Out-Null
-# (and the host's twin of the guest's car - it follows the guest's car, kinematic: it must not move either)
-Send $hd "JW = { d = 0, r = 0 } local T = CoopPlayers.twinModule() local own for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if c:IsValid() and T.isTwin(c) then own = c end end local l0, r0 = own:K2_GetActorLocation(), own:K2_GetActorRotation() local t0 = os.clock() local h h = LoopInGameThreadWithDelay(50, function() if os.clock() - t0 > 24 or not own:IsValid() then CancelDelayedAction(h) return end local l, r = own:K2_GetActorLocation(), own:K2_GetActorRotation() JW.d = math.max(JW.d, math.sqrt((l.X - l0.X) ^ 2 + (l.Y - l0.Y) ^ 2 + (l.Z - l0.Z) ^ 2)) JW.r = math.max(JW.r, math.abs(r.Pitch - r0.Pitch) + math.abs(r.Roll - r0.Roll) + math.abs(((r.Yaw - r0.Yaw) % 360 + 540) % 360 - 180)) end) return 'watching'" | Out-Null
-$slots = @('Car.Equip.Body.DoorsFR', 'Car.Equip.Body.BumperFront', 'Car.Equip.Essentials.WheelRR')
-$have = @{}; foreach ($sl in $slots) { $have[$sl] = Send $hd "local line = CoopPlayers.twinModule().equipLine() or '' return line:match('$($sl.Replace('.', '%.'))=([^;]+)') or '-'" }
-"  host's parts: " + (($slots | ForEach-Object { "$_=$($have[$_])" }) -join ' ')
-foreach ($round in 1..3) {
-    foreach ($sl in $slots) {
-        if ($have[$sl] -eq '-') { continue }
-        Send $hd "return CoopPlayers.twinModule().ownerEquip('$sl', '-')" | Out-Null; Start-Sleep 1
-        Send $hd "return CoopPlayers.twinModule().ownerEquip('$sl', '$($have[$sl])')" | Out-Null; Start-Sleep 1
+function Start-MotionWatch {
+    Send $cd ("WATCH_TWIN=false " + $watch) | Out-Null
+    Send $hd ("WATCH_TWIN=true " + $watch) | Out-Null
+}
+function Test-Motion($phase) {
+    foreach ($dir in $cd,$hd) {
+        $side = if ($dir -eq $cd) { "guest" } else { "host twin" }
+        $result = Send $dir "local j = JW JW = nil return string.format('moved=%.3f turned=%.3f n=%d peak=%.2f pitch=%.2f roll=%.2f yaw=%.2f errors=%d', j.d,j.r,j.n,j.peak,j.p,j.b,j.y,j.errors)"
+        $m = KV $result
+        Check "$phase - $side stationary (<15 cm and <2 deg)" ($m.n -and [int]$m.n -gt 40 -and $m.errors -eq '0' -and [double]$m.moved -lt 15 -and [double]$m.turned -lt 2) $result
     }
 }
-Start-Sleep 6
-$jw = Send $cd "return string.format('moved=%.0f turned=%.1f', JW.d, JW.r)"
-"  guest's car while the host's parts went off and on: $jw"
-$jk = KV $jw
-Check "the guest's car stood still (moved < 15, turned < 2 deg)" ([double]$jk.moved -lt 15 -and [double]$jk.turned -lt 2) $jw
-$jh = Send $hd "return string.format('moved=%.0f turned=%.1f', JW.d, JW.r)"; $jhk = KV $jh
-Check "the host's twin of it stood still too" ([double]$jhk.moved -lt 15 -and [double]$jhk.turned -lt 2) $jh
-$on = ($slots | Where-Object { $have[$_] -ne '-' } | ForEach-Object { "'$_'" }) -join ', '
-$hp = Send $hd "local line = CoopPlayers.twinModule().equipLine() or '' local o = {} for _, s in ipairs({ $on }) do o[#o + 1] = (line:find(s:gsub('%.', '%%.') .. '=', 1) and 'on' or 'off') end return table.concat(o, ' ')"
-Check "the host's parts back on" ($hp -notmatch 'off') $hp
+$watch = Get-Content "$t\cmds\park-watch.lua" -Raw
+# Both views track the guest car. Repeat the same parking setup after refitting the wheel.
+foreach ($condition in 'three wheels','four wheels') {
+    if ($condition -eq 'four wheels') {
+        "  host: " + (Probe $hd "PUT_OWN = false PUT_SLOT = '$w2'" "twin-put-on.lua")
+        Start-Sleep 5
+        Check "guest front wheel restored on both" ((RealSlot $cd $w2) -match 'Wheel' -and (TwinSlot $hd $w2) -match 'Wheel') (RealSlot $cd $w2)
+    }
+    # Zero velocity can leave the teleported body asleep in mid-air until a later physics event.
+    $placed = (Send $cd "local own = CoopPlayers.twinModule().ownCar() own:K2_SetActorLocationAndRotation($(Send $hd "local c = CoopPlayers.twinModule().ownCar() local KML = StaticFindObject('/Script/Engine.Default__KismetMathLibrary') local w = KML:TransformLocation(c:GetTransform(), { X = 0, Y = 330, Z = 60 }) local r = c:K2_GetActorRotation() return string.format('{X=%.1f,Y=%.1f,Z=%.1f}, { Pitch = 0, Yaw = %.1f, Roll = 0 }', w.X, w.Y, w.Z, r.Yaw)"), false, {}, true) own.RootComponent:SetPhysicsLinearVelocity({ X = 0, Y = 0, Z = -50 }, false, FName('None')) return tostring(own:K2_GetActorLocation().Z)")
+    Start-Sleep 6
+    $parked = Send $cd "return tostring(CoopPlayers.twinModule().ownCar():K2_GetActorLocation().Z)"
+    Check "$condition - guest car descended from the setup position" ($placed -match '^-?[0-9.]+' -and $parked -match '^-?[0-9.]+' -and ([double]$placed - [double]$parked) -gt 20) "$placed -> $parked"
+    Start-MotionWatch
+    $slots = @('Car.Equip.Body.DoorsFR', 'Car.Equip.Body.BumperFront', 'Car.Equip.Essentials.WheelRR')
+    $have = @{}; foreach ($sl in $slots) { $have[$sl] = Send $hd "local line = CoopPlayers.twinModule().equipLine() or '' return line:match('$($sl.Replace('.', '%.'))=([^;]+)') or '-'" }
+    "  host's parts: " + (($slots | ForEach-Object { "$_=$($have[$_])" }) -join ' ')
+    $changes = 0
+    $misses = @()
+    foreach ($round in 1..3) {
+        foreach ($sl in $slots) {
+            if ($have[$sl] -eq '-') { continue }
+            foreach ($want in '-', $have[$sl]) {
+                $reply = Send $hd "return CoopPlayers.twinModule().ownerEquip('$sl', '$want')"
+                Start-Sleep 1
+                $got = TwinSlot $cd $sl
+                $changes++
+                if ($reply -ne 'ok' -or $got -ne $want) { $misses += "round $round $sl wanted $want got $got ($reply)" }
+            }
+        }
+    }
+    Start-Sleep 6
+    Test-Motion "$condition repair"
+    Check "$condition - guest saw each part change" ($changes -ge 6 -and !$misses.Count) "$changes changes $misses"
+    $on = ($slots | Where-Object { $have[$_] -ne '-' } | ForEach-Object { "'$_'" }) -join ', '
+    $hp = Send $hd "local line = CoopPlayers.twinModule().equipLine() or '' local o = {} for _, s in ipairs({ $on }) do o[#o + 1] = (line:find(s:gsub('%.', '%%.') .. '=', 1) and 'on' or 'off') end return table.concat(o, ' ')"
+    Check "the host's parts back on" ($hp -match '^on( on)*$') $hp
+
+    Start-MotionWatch
+    "  host: " + (TakeOff $hd 'WheelRL' $w -Own)
+    $empty = RealSlot $hd $w
+    Check "$condition - host removed own wheel, guest sees it off" ($empty -eq '-' -and (TwinSlot $cd $w) -eq '-' -and [int](InvCount $hd 'Wheel') -ge 1) $empty
+    if ($empty -eq '-') {
+        "  host: " + (Probe $hd "PUT_OWN = true PUT_SLOT = '$w'" "twin-put-on.lua")
+        Start-Sleep 5
+    }
+    Check "$condition - host refitted own wheel, guest sees it on" ((RealSlot $hd $w) -eq 'IA_Attach_Wheel_Basic' -and (TwinSlot $cd $w) -match 'IA_Attach_Wheel_Basic') (RealSlot $hd $w)
+    Test-Motion "$condition inventory"
+
+    Start-MotionWatch
+    Start-Sleep 24
+    Test-Motion "$condition idle"
+}
 $g = EqState $cd; $h = EqState $hd
 Check "no equipment errors, own items' links whole on both sides" ($g.equip_errors -eq '0' -and $h.equip_errors -eq '0' -and $g.broken_links -eq '0' -and $h.broken_links -eq '0') "guest: $($g.raw) | host: $($h.raw)"
 

@@ -17,6 +17,13 @@ powershell -File mod/tools/run-all-tests.ps1 -Only seats,leg-seated,carswitch -L
 powershell -File mod/tools/run-all-tests.ps1 -Only wheel,gascap,paint,runover,anomaly,garage-radio,nextzone,garage-seat,carswitch -Lag 120,40,1
 ```
 
+### Repair next to a parked car
+
+Run `-Only twin-equip -Fps 15 -Lag 120,40,1`. The guest car must descend before measuring.
+Compare three and four wheels during host part swaps, inventory removal/refit and 24 s idle.
+Both peers must stay under 15 cm and 2 degrees. The host uses SwapEquipment to remove its own
+rear left wheel and a slot transfer for refitting. Test actual drops between cars separately.
+
 ### Repeated handover
 
 Run `-Only entry-repeat -Fps 15` with and without `-Lag 120,40,1`. Each run exercises 12 guest entries

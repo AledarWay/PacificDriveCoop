@@ -213,7 +213,7 @@ local function spawnCarCopy(sample)
         end
         st.twinFailed = tostring(why)
     end
-    if useTwin and not target.equip and not st.twinFailed then return nil end -- (the owner's EQ comes within 2 s)
+    if useTwin and not target.equip and not st.twinFailed then return nil end -- (wait for the owner's first EQ)
     if not layoutIn.ready then return nil end
     local root, n = Ghost.build(layoutIn.ready, sample.loc, sample.rot)
     if root then
@@ -426,12 +426,13 @@ end
 -- The seats of a car taken by devices ("234", "-" none) for the other player's twin of it (C / G lines; its doors
 -- only open there). Once a second.
 TD.busyCache = { ms = -1e9, s = "-" }
--- Equipment of the cars (twincar "Equipment"): the owner's car contents on EQ lines (checked every 2 s, sent when
+-- Equipment of the cars (twincar "Equipment"): the owner's car contents on EQ lines (checked every 400 ms, sent when
 -- changed and every 10 s for a late receiver); what the local player changes on the other's twin goes back as EX.
 TD.equipOut = { line = nil, sentMs = -1e9, checkMs = -1e9 }
 function TD.sendEquip()
     local now = M.nowMs()
-    if now - TD.equipOut.checkMs < 2000 then return end
+    -- A two-second poll missed a complete take-off/refit between samples.
+    if now - TD.equipOut.checkMs < 400 then return end
     TD.equipOut.checkMs = now
     local ok, line = pcall(Twin.equipLine)
     if not (ok and line) then return end

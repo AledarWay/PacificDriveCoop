@@ -559,7 +559,14 @@ function M._applyEquip(twin, equip)
     for slot in pairs(slots) do
         local want = equip[slot] or "-"
         local p = e.pending[slot]
-        if p and now - p < PENDING_S and want ~= (cur[slot] or "-") then
+        -- EQ can arrive between a local inventory transfer and watchEquip's
+        -- next EX poll. A repeat of the old slot must not undo the transfer.
+        -- Leave loose/broken parts to the existing owner reconciliation.
+        local was = e.applied[slot] or "-"
+        if want == was and want ~= (cur[slot] or "-")
+            and (cur[slot] or (e.inst and heldByPlayer(e.inst[slot]))) then
+            -- Keep the previous baseline so watchEquip still emits EX.
+        elseif p and now - p < PENDING_S and want ~= (cur[slot] or "-") then
             -- (the owner has not seen our change yet)
         elseif want ~= (cur[slot] or "-") then
             local ok, done = pcall(fillSlot, cont, slot, want, FindFirstOf("PlayerController"))

@@ -5154,3 +5154,19 @@ Quick 48/50. Separate unchanged reruns passed. Keep both intermittent results op
 - twin-equip 11/13 then 13/13. Both views agreed on 15 cm and 6.4/6.1 degrees then zero.
   Step 4 leaves the guest front wheel off. Compare a parked control before step 6 with
   and without that wheel before attributing this to the host swapping parts.
+
+## 2026-12-22 - parked controls and equipment races
+
+The late tilt in twin-equip was reproducible during idle. Guest G stayed at Z 554.5 with
+pitch/roll zero, then fell to 498 and settled around 506. The test teleported a sleeping car
+60 cm up with zero velocity. Use -50 cm/s and verify descent. No change to live physics.
+The new watch resolves by path and covers each entire phase, including SwapEquipment and idle.
+An actual part dropped into the gap by two players is still untested.
+
+With 120,40,1 at 15 fps the two-second EQ scan missed door/wheel changes. At 400 ms both
+12-change sets passed. A prior owner EQ could also erase a local refit between transfer and EX.
+Injected the stale snapshot in twin-put-on and saw items now 0, inventory 0. Guard in _applyEquip
+keeps the previous baseline until watchEquip records the local transfer. Both directions passed.
+Final twin-equip 33/33 under lag and at defaults. Quick 48/50, including part-break 8/8,
+seat-measure 2/2 and carswitch 150/150. Intermittent knock (standing on both sides) and
+session-net (puppet visibility) passed separately 3/3 and 12/12. Keep these open.
