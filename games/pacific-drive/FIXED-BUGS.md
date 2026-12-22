@@ -17,6 +17,13 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-22 - extra guest exits after import
+
+Creating two guest portals after import left five exits against three on the host even after two picks.
+The initial import missed late rolls. The guest now sweeps unmapped exits after nine seconds of grace
+only with a complete live host set in the active level. The storm manager's selected exit is protected.
+Use portal-late to reproduce. Count live actors because destroyed ones may still report IsValid at (0,0).
+
 ## 2026-12-22 - contested anchor spent before host confirmation
 
 At 900 ms a guest could consume the local item before rollback, which charged

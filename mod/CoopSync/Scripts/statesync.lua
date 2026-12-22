@@ -1899,6 +1899,7 @@ STRAY.EVERY_S = 3
 -- the host has comes mapped (the import, S), the rest is the guest's own roll)
 -- { base class, counter, grace s, world item? }
 STRAY.BASES = {
+    { "BP_LevelTransition_ExitPortal_C", "stray_portal", 9 },
     { "BP_Base_Hazard_C", "stray_hazard", 6 },
     { "BP_Lootable_Base_C", "stray_lootable", 10 },
     { "BP_Base_StorageCabinet_C", "stray_cabinet", 10 },
@@ -1920,6 +1921,23 @@ STRAY.BASES = {
 }
 STRAY.GRACE_S = 6
 STRAY.NEAR_CM = 600 -- (a world item this close to the player: maybe its own throw, its DROP's S on the way)
+-- A guest may generate exits after import. Only retire them once the
+-- imported exit set is present in this world. Never invalidate a storm pick.
+function STRAY.portalSafe(a)
+    if not STRAY.portals or not next(STRAY.portals) then return false end
+    local m = first("BP_StormManager_C")
+    if not Sync.alive(m) then return false end
+    local selected = m.EvolvedGatewayExit
+    if Sync.alive(selected) and selected:GetAddress() == a:GetAddress() then return false end
+    local level = Sync.ref(m:GetWorld()) .. ":PersistentLevel."
+    if not Sync.ref(a):find(level, 1, true) then return false end
+    for key in pairs(STRAY.portals) do
+        local p = resolve(key)
+        if not Sync.alive(p) or Sync.clsName(p) ~= "BP_LevelTransition_ExitPortal_C"
+            or not Sync.ref(p):find(level, 1, true) then return false end
+    end
+    return true
+end
 function STRAY.tick()
     if role == "host" then return end
     local now = os.clock()
@@ -1939,6 +1957,7 @@ function STRAY.tick()
                 and not (CoopSyncKeep or {})[a:GetFullName()] and Sync.isRoot(a) then
                 local ok, c = pcall(function() return a:GetClass():GetFName():ToString() end)
                 local skip = not (ok and Sync.matches(c))
+                if not skip and base[2] == "stray_portal" then skip = not STRAY.portalSafe(a) end
                 local grace = base[3]
                 if not skip and base[4] then
                     local arch = ""
@@ -3296,6 +3315,7 @@ function M.start(syncModule, r, channelDir, hostListPath)
     lastPassStart, lastDetectStart, nextPassAt, lastFull = -1e9, -1e9, -1e9, -1e9
     beginPaths, trackGen, lootGen = {}, nil, nil
     Anchor.guest, Anchor.wait = {}, {}
+    STRAY.seen, STRAY.portals = {}, {}
     state.applied, state.pending, state.eventsWaiting = {}, {}, 0
     if state.list ~= hostListPath or role == "host" then state.readOff = 0 end
     state.list = hostListPath
@@ -3335,6 +3355,7 @@ function M.start(syncModule, r, channelDir, hostListPath)
         t0 = os.clock()
         for _, e in ipairs(rows) do
             listEntry[e.key] = e
+            if e.cls:match("%.BP_LevelTransition_ExitPortal_C$") then STRAY.portals[e.key] = true end
             if CoopSyncMap[e.key] then
                 state.applied[e.key] = e.loot
                 reverse[CoopSyncMap[e.key]] = e.key

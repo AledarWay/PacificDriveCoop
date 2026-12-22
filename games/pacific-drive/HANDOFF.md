@@ -3,6 +3,12 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-22 - late guest exits, alpha23 pending
+
+Run -Only portal,portal-late,entry-repeat -Fps 15 -Lag 120,40,1. Passed 5/5, 8/8 and 2/2 on the local pair.
+STRAY waits for the imported host exits before sweeping guest rolls. In a two-PC run compare the map markers
+after 16 seconds and both storm locations. The car dip remains open (24 clean entries across two runs).
+
 ## 2026-12-22 - guest anchor confirmation, alpha23 pending
 
 Quick 50/50. Early ARC, throw and confirmation passed 38/38 at each of

@@ -5139,3 +5139,18 @@ the game deposit logic or simulates a throw only if the item is available.
 The positive deposit control removes the original from the hand first since
 AddingAnchorCompleteLogic only charges. Live animations and a lost connection
 during confirmation remain to be tested. Charge amounts may differ per car.
+
+## 2026-12-22 - guest exits and repeat entry
+
+Rooster11. Two guest-only exits spawned after import at XY (0,0) and (12000,-9000)
+survived both selections before the patch (5 vs 3). STRAY now checks the active level,
+all imported exit mappings and storm selection before retiring extras. Counting IsValid
+alone caught destroyed actors at zero before GC. Count live exits and check the sweep counter.
+portal-late 8/8 at defaults and at 15 fps with 120,40,1 relay settings. Ordinary portal 5/5.
+entry-repeat 12/12 entries each with and without that relay setting at 15 fps, worst 0.4 deg / 2 cm.
+Quick 48/50. Separate unchanged reruns passed. Keep both intermittent results open.
+- anomaly 8/9 then 9/9. Guest-controlled hazard gap 200 cm then 1 cm. Sample both velocities
+  alongside the end poses to distinguish continued motion from a stalled update.
+- twin-equip 11/13 then 13/13. Both views agreed on 15 cm and 6.4/6.1 degrees then zero.
+  Step 4 leaves the guest front wheel off. Compare a parked control before step 6 with
+  and without that wheel before attributing this to the host swapping parts.

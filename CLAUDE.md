@@ -27,6 +27,9 @@ CoopSync is an unofficial two-player co-op mod for Pacific Drive (UE4 4.27, proj
 | `local/` | Not in git: instances, saves, builds, reports, ue4ss-src, native-build |
 | `tools/lua/` | `luac54.exe` used by the linter |
 
+Use `-Only portal,portal-late` for exit changes and `-Only entry-repeat -Fps 15` for repeated guest driving.
+Portal diagnostics must use CoopSync.alive to exclude actors pending destruction.
+
 ## Commands
 
 ### Lint (fast, < 1 s, no game required)

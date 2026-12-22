@@ -17,6 +17,12 @@ powershell -File mod/tools/run-all-tests.ps1 -Only seats,leg-seated,carswitch -L
 powershell -File mod/tools/run-all-tests.ps1 -Only wheel,gascap,paint,runover,anomaly,garage-radio,nextzone,garage-seat,carswitch -Lag 120,40,1
 ```
 
+### Repeated handover
+
+Run `-Only entry-repeat -Fps 15` with and without `-Lag 120,40,1`. Each run exercises 12 guest entries
+through the host driver's door. On 2026-12-22 both runs peaked at 0.4 degrees and 2 cm. The deliberate
+45 degree spin triggered the monitor. Keep the 2 degree / 20 cm limits. The rare dive remains open.
+
 ## First-tap and handback results
 
 Eight successive carswitch runs passed **150/150 each**. Four used the local

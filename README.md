@@ -152,7 +152,6 @@ entry, note whether the door highlighted and which player last drove the car.
 
 - The guest's game can crash now and then while entering the host's zone or following the host to the next zone.
   It was seen twice in about 150 test runs. If it happens to you, please send the reports.
-- Sometimes the guest has extra exit portals in the zone. The picked exit still opens for both players.
 - The computer screen's overall status text and clock in the other player's car still show your own car's.
 - In drive with the engine on, a car left alone creeps away. This is the game's own behaviour.
 - Rarely, after repeated driver hand-overs, a car can still tip nose down for a second. The door-hinge fix reduced
