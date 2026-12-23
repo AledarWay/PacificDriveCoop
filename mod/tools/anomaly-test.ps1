@@ -45,14 +45,19 @@ Start-Sleep 12
 
 # a mapped hazard of that class on the guest
 $pick = Send $cd @"
+-- Prefer a repeatable open stretch in Rooster11. Other saves use the nearest matching hazard.
+local best,score
 for key, path in pairs(CoopSyncMap or {}) do
     local a = CoopSync.deref(path)
     if a and CoopSync.clsName(a) == '$Class' and not CoopSync.inPool(a) then
         local l = a:K2_GetActorLocation()
-        return string.format('key=%s at=%.0f,%.0f,%.0f', key, l.X, l.Y, l.Z)
+        local d = (l.X-34435)^2 + (l.Y+50347)^2
+        if not score or d < score then
+            best,score = string.format('key=%s at=%.0f,%.0f,%.0f', key, l.X, l.Y, l.Z),d
+        end
     end
 end
-return 'none'
+return best or 'none'
 "@
 "  picked: $pick"
 $m = KV $pick
@@ -96,12 +101,44 @@ function Finish {
 
 if ($Real) {
     "=== R. the guest's car by a $Class far from the host: its own AI"
+    # The two local game clocks share a wall clock. Sequential Send calls
+    # measured the guest later, exaggerating the gap during a fast flight.
     "  guest: " + (CarTo $cd 1500)
+    # Stream the destination before starting the clocks. Measure the flight after handover.
+    $deadline = (Get-Date).AddSeconds(10)
+    do {
+        $owner = Send $cd "return CoopSyncState.hzInfo('$key')"
+        if ($owner -match 'mine=true') { break }
+        Start-Sleep -Milliseconds 200
+    } while ((Get-Date) -lt $deadline)
     $h0 = Pos (Send $hd $at)
+    $start = Send $hd "return string.format('%.0f', CoopPlayers.nowMs() + 1800)"
+    $trace = @"
+local due = $start
+local samples = {}
+HZ_TRACE = samples
+local timer
+timer = LoopInGameThreadWithDelay(20, function()
+    local now = CoopPlayers.nowMs()
+    if now < due then return end
+    local function sample() $at end
+    samples[#samples+1] = string.format('%d:', now-due) .. sample()
+    due = due + 400
+    if #samples >= 30 then CancelDelayedAction(timer) end
+end)
+return 'armed'
+"@
+    Send $hd $trace
+    Send $cd $trace
+    Start-Sleep 14
+    $ht = (Send $hd "return table.concat(HZ_TRACE,';')") -split ';'
+    $gt = (Send $cd "return table.concat(HZ_TRACE,';')") -split ';'
+    $skew = 0
     $gaps = @(); $hostPath = 0; $hPrev = $h0; $gone = $false
     for ($i = 0; $i -lt 30; $i++) {
-        Start-Sleep -Milliseconds 400
-        $hs = Send $hd $at; $gs = Send $cd $at
+        $ha,$hs = $ht[$i] -split ':',2
+        $ga,$gs = $gt[$i] -split ':',2
+        $skew = [Math]::Max($skew,[Math]::Abs([int]$ha - [int]$ga))
         "    host: $hs | guest: $gs"
         $hp = Pos $hs; $gp = Pos $gs
         if ($hs -eq 'gone' -or $gs -eq 'gone') { $gone = $true }
@@ -110,12 +147,13 @@ if ($Real) {
         if ($hp -and $gp -and $i -ge 4) { $gaps += [int](Dist $hp $gp) }
     }
     $hr = Send $hd "return CoopSyncState.report()"; $cr = Send $cd "return CoopSyncState.report()"
+    Check "30 paired flight samples" ($ht.Count -eq 30 -and $gt.Count -eq 30 -and $skew -lt 150 -and $h0) "host=$($ht.Count) guest=$($gt.Count) max skew=$skew ms"
     $sorted = $gaps | Sort-Object
     $med = if ($sorted.Count) { $sorted[[int]($sorted.Count / 2)] } else { -1 }
     $max = if ($sorted.Count) { $sorted[-1] } else { -1 }
-    Check "the host gave it to the guest (the nearer player)" ((Stat $hr 'hz_grant') -ge 1 -and (Stat $cr 'hz_granted') -ge 1) "host hz_grant=$(Stat $hr 'hz_grant') deny=$(Stat $hr 'hz_deny') | guest hz_claim=$(Stat $cr 'hz_claim') granted=$(Stat $cr 'hz_granted')"
+    Check "the host gave it to the guest (the nearer player)" ((Send $hd "return CoopSyncState.hzInfo('$key')") -match 'guest=true' -and (Send $cd "return CoopSyncState.hzInfo('$key')") -match 'mine=true') "claims=$(Stat $hr 'hz_grant') proactive=$(Stat $hr 'hz_handover') grants=$(Stat $cr 'hz_granted')"
     Check "the host's copy flew the guest's flight" ($hostPath -gt 1500) "host copy path $([int]$hostPath) over 12 s"
-    Check "the copies stay together while it flies" ($sorted.Count -gt 10 -and $med -lt 250 -and $max -lt 700) "gap median $med max $max over $($sorted.Count) samples (gone: $gone)"
+    Check "the copies stay together while it flies" ($sorted.Count -eq 26 -and $med -lt 250 -and $max -lt 700) "gap median $med max $max over $($sorted.Count) samples (gone: $gone)"
     Finish
     return
 }
@@ -129,9 +167,19 @@ $w = Watch 12
 # (settled first: the last watch sample can catch it still moving - one run read a 200 gap there, a pose's lag)
 Start-Sleep 2; $hEnd = Pos (Send $hd $at); $gEnd = Pos (Send $cd $at)
 $hr = Send $hd "return CoopSyncState.report()"; $cr = Send $cd "return CoopSyncState.report()"
-Check "the host gave it to the guest (the nearer player)" ((Stat $hr 'hz_grant') -ge 1 -and (Stat $cr 'hz_granted') -ge 1) "host hz_grant=$(Stat $hr 'hz_grant') deny=$(Stat $hr 'hz_deny') | guest hz_claim=$(Stat $cr 'hz_claim') granted=$(Stat $cr 'hz_granted')"
+Check "the host gave it to the guest (the nearer player)" ((Send $hd "return CoopSyncState.hzInfo('$key')") -match 'guest=true' -and (Send $cd "return CoopSyncState.hzInfo('$key')") -match 'mine=true') "claims=$(Stat $hr 'hz_grant') proactive=$(Stat $hr 'hz_handover') grants=$(Stat $cr 'hz_granted')"
 Check "the host's copy followed the guest's" ($h0 -and $hEnd -and (Dist $h0 $hEnd) -gt 800) "host copy moved $(if ($h0 -and $hEnd) { [int](Dist $h0 $hEnd) })"
-Check "both copies in the same place after" ($hEnd -and $gEnd -and (Dist $hEnd $gEnd) -lt 150) "gap $(if ($hEnd -and $gEnd) { [int](Dist $hEnd $gEnd) })"
+Check "both copies in the same place after" ($hEnd -and $gEnd -and (Dist $hEnd $gEnd) -lt 150) "host=$hEnd guest=$gEnd gap $(if ($hEnd -and $gEnd) { [int](Dist $hEnd $gEnd) })"
+
+# After easing expires, simulate local AI moving the stopped host replica.
+Start-Sleep 3
+$before = Pos (Send $cd $at)
+$shift = Send $hd "$get if not a then return 'gone' end local l=a:K2_GetActorLocation() a:K2_SetActorLocation({X=l.X,Y=l.Y+350,Z=l.Z},false,{},true) return tostring(a:K2_GetActorLocation().Y)"
+Check "host replica displaced independently" ($before -and $shift -match '^-?[0-9.]+' -and [math]::Abs([double]$shift - $before[1]) -gt 300) "Y=$shift"
+Start-Sleep 2
+$afterHost = Pos (Send $hd $at)
+$afterGuest = Pos (Send $cd $at)
+Check "stopped guest hazard corrects host drift" ($before -and $afterHost -and $afterGuest -and (Dist $afterHost $afterGuest) -lt 30 -and (Dist $before $afterGuest) -lt 30) "host=$afterHost guest=$afterGuest before=$before"
 
 "=== 2. the host's car comes nearer: the host takes it back and moves it"
 "  guest: " + (CarTo $cd 3000 1500)
@@ -145,7 +193,16 @@ $w = Watch 10
 # (settled first: the last watch sample can catch it still moving - one run read a 200 gap there, a pose's lag)
 Start-Sleep 2; $hEnd = Pos (Send $hd $at); $gEnd = Pos (Send $cd $at)
 Check "the guest's copy followed the host's" ($g0 -and $gEnd -and (Dist $g0 $gEnd) -gt 600) "guest copy moved $(if ($g0 -and $gEnd) { [int](Dist $g0 $gEnd) })"
-Check "both copies in the same place after" ($hEnd -and $gEnd -and (Dist $hEnd $gEnd) -lt 150) "gap $(if ($hEnd -and $gEnd) { [int](Dist $hEnd $gEnd) })"
+Check "both copies in the same place after" ($hEnd -and $gEnd -and (Dist $hEnd $gEnd) -lt 150) "host=$hEnd guest=$gEnd gap $(if ($hEnd -and $gEnd) { [int](Dist $hEnd $gEnd) })"
+
+Start-Sleep 3
+$before = Pos (Send $hd $at)
+$shift = Send $cd "$get if not a then return 'gone' end local l=a:K2_GetActorLocation() a:K2_SetActorLocation({X=l.X,Y=l.Y-350,Z=l.Z},false,{},true) return tostring(a:K2_GetActorLocation().Y)"
+Check "guest replica displaced independently" ($before -and $shift -match '^-?[0-9.]+' -and [math]::Abs([double]$shift - $before[1]) -gt 300) "Y=$shift"
+Start-Sleep 2
+$afterHost = Pos (Send $hd $at)
+$afterGuest = Pos (Send $cd $at)
+Check "stopped host hazard corrects guest drift" ($before -and $afterHost -and $afterGuest -and (Dist $afterHost $afterGuest) -lt 30 -and (Dist $before $afterHost) -lt 30) "host=$afterHost guest=$afterGuest before=$before"
 
 "=== 3. the guest runs it again, it dies on the guest's side"
 "  host: " + (CarTo $hd 4000 2000)

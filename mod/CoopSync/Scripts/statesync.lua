@@ -98,7 +98,7 @@ end
 local function count(k, n) state.stats[k] = (state.stats[k] or 0) + (n or 1) end
 local function err(msg) if #state.errors < 20 then state.errors[#state.errors + 1] = msg end end
 -- moving hazards: which side runs which (the functions below: "Moving hazards")
-local HZ = { guest = {}, mine = {}, asked = {}, claimAt = {}, target = {}, hot = {}, isHz = {}, physOff = {}, sent = {} }
+local HZ = { guest = {}, mine = {}, asked = {}, claimAt = {}, target = {}, rest = {}, hot = {}, isHz = {}, physOff = {}, sent = {} }
 local DOORS -- world doors (below)
 
 ---------------------------------------------------------------------------------------------------
@@ -818,6 +818,7 @@ local function puppet(a)
 end
 
 local hostPos = {} -- host key -> {loc, rot}: last transform the host reported
+local listEntry = {} -- host list row by key (client)
 local SNAP_BACK = 20
 
 local reverse = {} -- client actor path -> host key   (CoopSyncMap: host key -> client actor path)
@@ -1309,7 +1310,7 @@ end
 
 local function poseLine(key, a)
     local l, r = a:K2_GetActorLocation(), a:K2_GetActorRotation()
-    return string.format("HM\t%s\t%.1f\t%.1f\t%.1f\t%.2f\t%.2f\t%.2f", key, l.X, l.Y, l.Z, r.Pitch, r.Yaw, r.Roll), l
+    return string.format("HM\t%s\t%.1f\t%.1f\t%.1f\t%.2f\t%.2f\t%.2f\t%.3f", key, l.X, l.Y, l.Z, r.Pitch, r.Yaw, r.Roll, os.clock()), l
 end
 local function physicsBack(a)
     if not HZ.physOff[Sync.ref(a)] then return end
@@ -1360,11 +1361,14 @@ local function setTarget(key, t)
     if not (loc.X and rot.Roll) then return end
     local now, old = os.clock(), HZ.target[key]
     local v = { X = 0, Y = 0, Z = 0 }
-    if old and now - old.t > 0.02 and now - old.t < 0.5 then
-        local dt = now - old.t
+    -- Arrival intervals vary with relay batching. Only subtract clocks from the same peer.
+    local stamp = tonumber(t[9])
+    local dt = old and (stamp and old.stamp and stamp - old.stamp or now - old.t)
+    if dt and dt > 0.02 and dt < 0.5 and now - old.t < 0.5 then
         v = { X = (loc.X - old.loc.X) / dt, Y = (loc.Y - old.loc.Y) / dt, Z = (loc.Z - old.loc.Z) / dt }
     end
-    HZ.target[key] = { loc = loc, rot = rot, t = now, v = v }
+    HZ.rest[key] = nil
+    HZ.target[key] = { loc = loc, rot = rot, t = now, v = v, stamp = stamp }
 end
 
 -- host, every second: the hazards within HZ.NEAR_GUEST of the guest (its character, its car) and nearer to it than to
@@ -1423,7 +1427,7 @@ function HZ.hostHandle(t)
         if HZ.guest[key] then setTarget(key, t) count("hz_pose_in") end
     elseif op == "HDEAD" then
         HZ.guest[key] = nil
-        HZ.target[key] = nil
+        HZ.target[key], HZ.rest[key] = nil, nil
         -- (a pooled actor: K2_DestroyActor parks it in its pool, the next pass sends D)
         if a and not Sync.inPool(a) then pcall(function() a:K2_DestroyActor() end) end
         count("hz_dead_in")
@@ -1435,6 +1439,7 @@ function HZ.clientApply(t)
     HZ.asked[key] = nil
     if op == "HGRANT" then
         HZ.mine[key] = true
+        HZ.rest[key] = nil
         HZ.sent[key] = nil -- first pose of this ownership interval is unconditional
         HZ.target[key] = nil
         local a = resolve(key)
@@ -1474,6 +1479,11 @@ function HZ.frame()
     for key, g in pairs(HZ.target) do
         local a = hzActor(key)
         if not a or t - g.t > 2 then
+            -- Keep the owner's last pose for the one-second drift check.
+            -- Loose items also use HM but must remain available for pickup.
+            if a and (HZ.guest[key] or (role == "client" and Sync.clsName(a):find("^BP_Hazard"))) then
+                HZ.rest[key] = g
+            end
             HZ.target[key] = nil
         else
             local l = a:K2_GetActorLocation()
@@ -1508,7 +1518,25 @@ function HZ.frame()
             end
         end
     end
-    if role == "host" and t - HZ.lastCheck >= 1 then
+    if t - HZ.lastCheck >= 1 then
+        for key, stopped in pairs(HZ.rest) do
+            local a = hzActor(key)
+            local pose = role == "client" and hostPos[key] or stopped
+            if not a or Sync.inPool(a) or HZ.mine[key] or (role == "host" and not HZ.guest[key]) then
+                HZ.rest[key] = nil
+            elseif not HZ.asked[key] then
+                local l = a:K2_GetActorLocation()
+                if dist2(l, pose.loc) + (l.Z - pose.loc.Z)^2 > SNAP_BACK^2
+                    and not (role == "client" and HZ.claim(key, a, l, listEntry[key])) then
+                    puppet(a)
+                    a:K2_SetActorLocationAndRotation(pose.loc, pose.rot, false, {}, true)
+                    HZ.target[key] = { loc = pose.loc, rot = pose.rot, t = t, v = {X=0,Y=0,Z=0} }
+                    HZ.rest[key] = nil
+                    count("hz_restored")
+                end
+            end
+        end
+        if role ~= "host" then HZ.lastCheck = t return end
         HZ.lastCheck = t
         -- (handed over before it moves: the guest drove past a tourist mine some way off, the host's copy - going by the
         -- guest's car's twin - swayed toward it and went off on the host only; owner's alpha 20 test. A guest claims
@@ -1517,12 +1545,12 @@ function HZ.frame()
         for key in pairs(HZ.guest) do
             local a = Sync.deref(key)
             if not a or Sync.inPool(a) then
-                HZ.guest[key] = nil
+                HZ.guest[key], HZ.target[key], HZ.rest[key] = nil, nil, nil
             else
                 local host, guest = HZ.dists(a:K2_GetActorLocation())
                 if host + HZ.MARGIN < guest then
                     HZ.guest[key] = nil
-                    HZ.target[key] = nil
+                    HZ.target[key], HZ.rest[key] = nil, nil
                     physicsBack(a)
                     HZ.sent[key] = nil
                     HZ.hot[key] = t + HZ.HOT_S
@@ -2902,7 +2930,7 @@ function TOUR.apply(t)
 end
 
 local partCount = {} -- key -> { loot = applied T| string, n = its part count }
-local listEntry, respawns = {}, {} -- host list row by key (client), hazard respawns by key
+local respawns = {} -- hazard respawns by key
 local respawnQueue = {} -- hazards to put back once they stayed gone RESPAWN_DELAY_S on the same map
 local RESPAWN_DELAY_S = 3
 local function respawnDue(startWorld)
@@ -3374,7 +3402,7 @@ function M.start(syncModule, r, channelDir, hostListPath)
     M.stopped = false
     exploding, remoteBoom = {}, {}
     CoopSyncStray.at, CoopSyncStray.seen = -1e9, {}
-    for _, k in ipairs({ "guest", "mine", "asked", "claimAt", "target", "hot", "isHz", "sent" }) do HZ[k] = {} end
+    for _, k in ipairs({ "guest", "mine", "asked", "claimAt", "target", "rest", "hot", "isHz", "sent" }) do HZ[k] = {} end
     local tH = os.clock()
     local okH, eH = pcall(hookHazards)
     hop("state start hooks", tH)
