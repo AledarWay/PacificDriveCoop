@@ -6,6 +6,11 @@ Newest first. The installed mod's version is in files\VERSION.txt of the zip.
 
 0.1.0-alpha23 (being prepared)
 ------------------------------
+World sync:
+- Moving anomalies use the sender's timing and correct drift after stopping.
+- An active partner can become visible again without changing their pose.
+- Breaks can reach shrubs loaded later even when the two games round their positions differently.
+
 Cars:
 - Refitting a part on the other car no longer loses it when an old equipment update arrives during the transfer.
 - Faster updates when the other player removes or refits a part on their car.

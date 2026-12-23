@@ -24,6 +24,25 @@ The EX watcher had not seen the change yet. In _applyEquip preserve a local tran
 the old baseline. Leave the baseline unchanged for watchEquip. A missing part must be held by the player
 to qualify. twin-put-on injects this ordering on both twins.
 
+## 2026-12-23 - hazard drift after the last movement
+
+After two seconds the host discarded the target. A 350 cm displacement then persisted until the next
+movement. Keep the last pose while the peer owns the hazard, check drift once per second and resume easing
+after correction. Clear on transfer, deletion and world change. Use HM sender time deltas for velocity.
+anomaly tests both directions and death. anomaly-real compares paired positions after transfer.
+
+## 2026-12-23 - active partner stayed hidden
+
+A hidden actor in the same animation state stayed invisible indefinitely. Recheck actor and mesh visibility
+for active partners even when the pose has not changed. Clear the attachment cache on respawn.
+session-net hides a seated partner and checks actor visibility, mesh visibility and live connection.
+
+## 2026-12-23 - foliage streamed after a break
+
+The live lookup tolerated 60 cm, but pending breaks required an identical rounded key on setup.
+A one-cell offset left a shrub standing. Wake the closest matching pending event and resolve the nearest
+live instance of the same class. The test injects a 10 cm offset before setup.
+
 ## 2026-12-22 - rapid part changes invisible on the other car
 
 The two-second EQ scan could miss a whole remove/refit cycle. Scan every 400 ms with the same

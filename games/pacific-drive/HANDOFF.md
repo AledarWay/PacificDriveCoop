@@ -1,7 +1,15 @@
-# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-22)
+# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-23)
 
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
+
+## 2026-12-23 - hazard drift, partner visibility and late breaks, alpha23 pending
+
+Run -Only anomaly,anomaly-real,session-net,knock with and without -Fps 15 -Lag 120,40,1.
+HM includes optional sender seconds. Keep clocks local to their peer. Resting hazards are checked once
+per second. Flight measurements start after ownership transfer on two local processes sharing a wall clock.
+On two PCs verify a chase through a turn, an on-foot partner after zone entry and a shrub hit before streaming.
+The forced hidden-actor test covers recovery only. The original intermittent startup miss remains unconfirmed.
 
 ## 2026-12-22 - fast part swaps, alpha23 pending
 

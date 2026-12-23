@@ -2076,7 +2076,22 @@ local function onKnock(kind, a, p1, p2, p3)
     local line
     if kind == "S" then
         -- swapped in on this side: a break the other side sent for it is due now (next tick, out of its BeginPlay)
-        if KNOCK.pending[key] then KNOCK.queue[#KNOCK.queue + 1] = KNOCK.pending[key] KNOCK.pending[key] = nil end
+        local pending = KNOCK.pending[key]
+        if not pending and next(KNOCK.pending) then
+            -- Adjacent 10 cm cells can describe the same streamed shrub.
+            -- Only wake a nearby request. crashAt resolves the closest live actor next tick.
+            local best = 60^2
+            for _, e in pairs(KNOCK.pending) do
+                if e.cls == cls then
+                    local d = (l.X-e.x*10)^2 + (l.Y-e.y*10)^2 + (l.Z-e.z*10)^2
+                    if d < best then pending, best = e, d end
+                end
+            end
+        end
+        if pending then
+            KNOCK.pending[pending.key] = nil
+            if not KNOCK.done[pending.key] then KNOCK.queue[#KNOCK.queue + 1] = pending end
+        end
         return
     elseif kind == "B" then
         if KNOCK.done[key] then return end -- (the foliage base's break calls the complex one: one line)
@@ -2110,13 +2125,15 @@ local function hookKnocks()
 end
 -- this side's breakable of that class at that place (60 units), else nil
 local function crashAt(cls, x, y, z)
+    local nearest, best = nil, 60^2
     for _, a in ipairs(FindAllOf(cls) or {}) do
         if Sync.alive(a) then
             local l = a:K2_GetActorLocation()
-            if (l.X - x * 10) ^ 2 + (l.Y - y * 10) ^ 2 + (l.Z - z * 10) ^ 2 < 60 ^ 2 then return a end
+            local d = (l.X - x * 10)^2 + (l.Y - y * 10)^2 + (l.Z - z * 10)^2
+            if d < best then nearest, best = a, d end
         end
     end
-    return nil
+    return nearest
 end
 local function applyKnock(e)
     local a = crashAt(e.cls, e.x, e.y, e.z)
@@ -2139,7 +2156,7 @@ local function applyKnock(e)
         end
     end)
     KNOCK.quiet = false
-    if e.op == "KB" then KNOCK.done[e.key] = true end
+    if ok and e.op == "KB" then KNOCK.done[e.key] = true end
     count(ok and tag or tag .. "_failed")
 end
 function KNOCK.handle(t)

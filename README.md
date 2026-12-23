@@ -65,7 +65,8 @@ What works now, all tested in-game:
   containers, building doors and items moved between slots stay in sync.
 - Anchors: one player taking an anchor takes it for both. An anchor put into the ARC charges both players' ARCs.
 - Hazards and anomalies are in sync: saw blades, geysers, the anomalies that chase a player, storms, radiation
-  and the zone's other events.
+  and the zone's other events. Moving anomalies correct their position after stopping. Fast movement
+  can still look different on the two screens when the connection is slow.
 - Things that break (shrubs, young trees, barrels, cones, signs) break for both players. A fuel barrel holds the
   same amount for both. You can refuel the other player's car. Dropped car parts keep their
   remaining health when the other player sees them on the ground.

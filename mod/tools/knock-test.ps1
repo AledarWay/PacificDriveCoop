@@ -29,7 +29,7 @@ $a = Kn $hd 'aim'; "  host aimed at: $a"; $oa = Obj $a
 Start-Sleep 5
 $h = Kn $hd 'state' $oa; $c = Kn $cd 'state' $oa
 $hr = Send $hd "return CoopSyncState.report()"; $cr = Send $cd "return CoopSyncState.report()"
-Check "the host broke it, the guest's copy broke too (KB)" ($oa -and $h -ne 'standing' -and $c -ne 'standing' -and $cr -match 'ap_KB=') "host: $h | guest: $c | host: $hr | guest: $cr"
+Check "the host broke it, the guest's copy broke too (KB)" ($oa -and $h -match '^(broken|gone)$' -and $c -match '^(broken|gone)$' -and $cr -match 'ap_KB=') "host: $h | guest: $c | host: $hr | guest: $cr"
 
 "=== 2. the host kicks one (the guest still on foot near: its copy swapped in)"
 # Bring the host back within foliage streaming range after its drive.
@@ -54,14 +54,21 @@ Check "the guest's copy got the kick (KK)" ($kick -eq 'kicked' -and $cr -match '
 "  guest: " + (Send $cd "return CoopPlayers.botEnterCar()")
 Start-Sleep 4
 # The 6.5 m approach sometimes stopped at scenery 5.3 m before the shrub.
+# Prefer the open approach on the reference save over a random nearby obstacle.
 # Keep the real velocity, break and host request assertions.
-$b = Kn $cd 'aim' 'KN_MIN = 300 KN_BACK = 420 KN_TRACK = true'; "  guest aimed at: $b"; $ob = Obj $b
+$b = Kn $cd 'aim' 'KN_MIN = 300 KN_BACK = 420 KN_TRACK = true KN_NEAR = { X = -78985, Y = -67487 }'; "  guest aimed at: $b"; $ob = Obj $b
 "  guest: " + (Send $cd "return CoopPlayers.botInput(3, 1.0, 0)")
 Start-Sleep 5
 $h = Kn $hd 'state' $ob; $c = Kn $cd 'state' $ob
 "  guest approach: " + (Send $cd "return string.format('nearest=%.0f cm', KN_NEAREST or -1)")
 $hr = Send $hd "return CoopSyncState.report()"
-Check "the guest broke it, the host's copy broke too" ($ob -and $c -ne 'standing' -and $h -ne 'standing' -and $hr -match 'req_KB=') "host: $h | guest: $c | host: $hr"
+Check "the guest broke it, the host's copy broke too" ($ob -and $c -match '^(broken|gone)$' -and $h -match '^(broken|gone)$' -and $hr -match 'req_KB=') "host: $h | guest: $c | host: $hr"
+
+$late = Kn $cd 'late'
+$target = Obj $late
+Start-Sleep 2
+$settled = if ($target) { Kn $cd 'state' $target } else { 'missing target' }
+Check "late break survives adjacent coordinate rounding" ($target -and $settled -match '^(broken|gone)$') "$late -> $settled"
 
 "=== RESULT: $script:pass passed, $script:fail failed -> $(if ($script:fail -eq 0) { 'PASS' } else { 'FAIL' })"
 if (-not $Keep) {

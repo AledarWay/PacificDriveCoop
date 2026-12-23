@@ -5170,3 +5170,28 @@ keeps the previous baseline until watchEquip records the local transfer. Both di
 Final twin-equip 33/33 under lag and at defaults. Quick 48/50, including part-break 8/8,
 seat-measure 2/2 and carswitch 150/150. Intermittent knock (standing on both sides) and
 session-net (puppet visibility) passed separately 3/3 and 12/12. Keep these open.
+
+## 2026-12-23 - moving hazards, partner visibility and late foliage
+
+Before the fix a guest-owned stopped mine displaced by 350 cm on the host stayed 351 cm off.
+The two-second interpolation target expired, and identical poses were not resent. Keep HZ.rest
+for a once-per-second correction above 20 cm, respecting pending claims and current ownership.
+Guest uses hostPos so later world poses win. HM appends sender seconds for velocity, with the
+old receive-time fallback. A forced shift in each direction converged within 1 cm on Rooster11.
+Use the mapped mine near 34435,-50347 for a repeatable open approach. Random picks could explode.
+Check ownership of this key, including proactive handover, not aggregate claim counters.
+Sequential PowerShell queries exaggerated flight gaps. Teleporting during sampling also caused
+2.4 s skew. After handover both local games now sample at the same 30 deadlines over 12 s.
+The 26 post-warmup samples were 12 cm median, 29 max locally. Final 15 fps 120,40,1 run
+40 median, 198 max and 44 ms max sampling skew. These are individual flights, not upper bounds.
+
+session-net: SetActorHiddenInGame(true) left the active seated partner hidden with poseVisible=true.
+Restore visibility without waiting for a pose transition. Test through the session Lua state.
+knock: simulated pending break one cell away remained standing before the fix and broke after.
+A guest drive that missed a shrub by 237 cm was inconclusive. Use a clear approach and check
+both states, including the host KB request. The original sporadic drive miss may still occur.
+
+Quick 48/50. runover lid low then passed 10/10. twin-equip 31/33 then 30/33 at defaults.
+Four-wheel inventory phase peaked at 4.057 then 5.830 degrees, both peers saw it with a grounded
+guest car. Check suspension and contact during host WheelRL removal next. Keep thresholds.
+Final lagged set anomaly 13/13, anomaly-real 6/6, knock 4/4, session-net 13/13, twin-equip 33/33.

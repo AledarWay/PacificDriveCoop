@@ -91,6 +91,23 @@ elseif op == "aim" then
         end)
     end
     return string.format("%s %.0f,%.0f", best:GetClass():GetFName():ToString(), l.X, l.Y)
+elseif op == "late" then
+    -- A pending break from the other PC, one 10 cm cell away from
+    -- the streamed actor. Exercise the normal setup and queued break paths.
+    for _, a in ipairs(FindAllOf("BP_Crash_Complex_Foliage_Base_C") or {}) do
+        if CoopSync.alive(a) and not a.IsBroken and CoopSync.clsName(a):find("Shrub") then
+            local l, cls = a:K2_GetActorLocation(), CoopSync.clsName(a)
+            local x,y,z = math.floor(l.X/10+0.5)+1, math.floor(l.Y/10+0.5), math.floor(l.Z/10+0.5)
+            local key = cls .. "@" .. string.format("%d,%d,%d",x,y,z)
+            local k = CoopSyncKnock
+            if not k.done[key] and not k.pending[key] then
+                k.pending[key] = {op="KB",key=key,cls=cls,x=x,y=y,z=z,vec={X=1500,Y=0,Z=0}}
+                k.notify("S", a)
+                return string.format("%s %.0f,%.0f",cls,l.X,l.Y)
+            end
+        end
+    end
+    return "no shrub"
 elseif op == "state" then
     local a = at(KN_CLS, KN_X, KN_Y)
     if not a then return "gone" end
