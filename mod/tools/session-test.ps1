@@ -11,9 +11,9 @@ param([switch]$Keep, [int]$Port = 47811, [switch]$CoopNet, [switch]$NetExe)
 $root = "C:\PacificDriveCoop"; $t = "$root\mod\tools"; $inst = "$root\local\instances"
 $hd = "$inst\host\coopdev"; $cd = "$inst\client\coopdev"
 $run = "Run = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/runsync.lua')"
-function Send($dir, [string]$code) {
+function Send($dir, [string]$code, [switch]$Session) {
     $f = "$dir\_send.lua"; Set-Content $f $code -Encoding ascii
-    (((& "$t\send.ps1" -File $f -Dir $dir -TimeoutSec 120) -split "`r?`n" | Where-Object { $_ -match '^(OK|RUNTIME|COMPILE)' }) -join ' ') -replace '^OK ', ''
+    (((& "$t\send.ps1" -File $f -Dir $dir -TimeoutSec 120 -Session:$Session) -split "`r?`n" | Where-Object { $_ -match '^(OK|RUNTIME|COMPILE)' }) -join ' ') -replace '^OK ', ''
 }
 function KV($s) { $h = @{}; foreach ($kv in ($s -split ' ')) { $k, $v = $kv -split '=', 2; if ($v -ne $null) { $h[$k] = $v } }; $h['raw'] = $s; $h }
 function Status($chan) { KV ((Get-Content "$chan\status.txt" -ErrorAction SilentlyContinue | Select-Object -First 1) -as [string]) }
@@ -92,9 +92,20 @@ $driveOut = "local p = FindFirstOf('PlayerController').Pawn local car = FindFirs
 "  guest: " + (Send $cd $driveOut)
 $c = WaitState $cchan 'playing' 420
 Check "guest joined, imported and syncs by itself" ($c.state -eq 'playing' -and $c.world -eq $h.world) "guest: $($c.raw) | host: $($h.raw)"
-Start-Sleep 10
-$h = Status $hchan; $c = Status $cchan
+# A status read can catch an empty file during a rewrite. Check both peers
+# as soon as they appear, within the original ten-second startup budget.
+$until = (Get-Date).AddSeconds(10)
+do {
+    Start-Sleep -Milliseconds 500
+    $h = Status $hchan; $c = Status $cchan
+} while (($h.puppet -ne 'yes' -or $c.puppet -ne 'yes') -and (Get-Date) -lt $until)
 Check "both see each other (puppets)" ($h.puppet -eq 'yes' -and $c.puppet -eq 'yes') "host: $($h.raw) | guest: $($c.raw)"
+if ($CoopNet) {
+    $hidden = Send $cd -Session -code "local p = CoopSyncSession.testMods().Players.puppetParts() if not p then return 'missing' end p:SetActorHiddenInGame(true) return tostring(p.bHidden)"
+    Start-Sleep 2
+    $visible = Send $cd -Session -code "return CoopSyncSession.testMods().Players.puppetInfo()"
+    Check "guest recovers an unexpectedly hidden active partner" ($hidden -eq 'true' -and $visible -match 'hidden=false' -and $visible -match 'gone=false' -and $visible -match '(skVisible|poseVisible)=true') "$hidden -> $visible"
+}
 $w1 = ([string](Status $hchan).weather) -split '/'; $w2 = ([string](Status $cchan).weather) -split '/'
 Check "weather: the host sends, the guest applies" ([int]$w1[0] -ge 1 -and [int]$w2[1] -ge 1) "host sent/applied $((Status $hchan).weather) | guest $((Status $cchan).weather)"
 "  co-op pause: " + (Send $hd "$pauseCmd return 'paused'"); Start-Sleep 2

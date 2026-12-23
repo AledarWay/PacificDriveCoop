@@ -3720,17 +3720,25 @@ local function loadAnim(path)
 end
 
 local function setAnimState(puppet, state)
-    if state == animState then return end
     local sk = puppet.SkeletalMeshComponent
     local pose = Sync.deref(posePath)
-    if state == "sit" then
+    -- Only live peers reach this path. Recover if streaming hid the actor
+    -- without changing its animation, and keep a visible mesh if the pose is missing.
+    if puppet.bHidden then puppet:SetActorHiddenInGame(false) end
+    local seated = state == "sit" and pose ~= nil
+    if state == animState then
+        if sk:IsVisible() == seated then sk:SetVisibility(not seated, false) end
+        if pose and pose:IsVisible() ~= seated then pose:SetVisibility(seated, false) end
+        return
+    end
+    if seated then
         animName = "sit_pose"
         sk:SetVisibility(false, false)
         if pose then pose:SetVisibility(true, false) end
     else
         if pose then pose:SetVisibility(false, false) end
         sk:SetVisibility(true, false)
-        local anim = loadAnim(ANIM[state])
+        local anim = loadAnim(ANIM[state] or ANIM.idle)
         if anim then sk:PlayAnimation(anim, true) animName = anim:GetFName():ToString() else err("anim missing: " .. state) end
     end
     animState = state
@@ -3807,7 +3815,7 @@ local function ensurePuppet(loc)
         err("no poseable mesh: " .. tostring(pose))
     end
     puppetPath = Sync.ref(a)
-    animState = nil
+    animState, attachedTo = nil, nil
     st.puppetSpawned = st.puppetSpawned + 1
     return a
 end
