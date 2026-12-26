@@ -3,6 +3,13 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-26 - rear entry and Esc at session end, alpha23 pending
+
+Run -Only ghostseat,backseat,exit-seated,esc,esc-closed,esc-late. At 15 fps with 120,40,1
+the six scenarios passed 80/80. Door checks observe actual physics and count received commands.
+esc-late injects an unpause after the stop. Confirm real Steam lobby departure with Esc and Continue
+on two PCs. The earlier capture had a hidden menu before stop and does not establish a late unpause.
+
 ## 2026-12-26 - short Tourist sway, alpha23 pending
 
 Run -Only range with and without -Fps 15 -Lag 120,40,1. The last check pulses a nearby live

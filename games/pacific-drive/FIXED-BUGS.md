@@ -17,6 +17,20 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-26 - duplicate rear opening on partner entry
+
+The guest sent DR 3 open twice, 82 ms apart in the archived run. The old single read caught
+3:shut. A frame watch confirmed a physical opening plus two commands. TD.sendDoor now filters
+repeat rear opens within 450 ms per door. Shut and toggle reset the filter. ghostseat checks
+an initially shut door, multiple open samples, closure, one command and seat assignment.
+
+## 2026-12-26 - Esc after losing solo pause
+
+A forced late unpause after co-op stopped left a visible menu that Esc would not close.
+session.keepRunning now tracks that widget by weak handle and restores pause if lost while
+it stays visible. Closing it, losing the widget or resuming co-op ends the check. Test with
+esc, esc-closed and esc-late. No new key hook.
+
 ## 2026-12-26 - short Tourist sway missed between polls
 
 The guest body reached 140 deg/s in a controlled sample immediately after a quiet tick.

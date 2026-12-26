@@ -27,6 +27,8 @@ CoopSync is an unofficial two-player co-op mod for Pacific Drive (UE4 4.27, proj
 | `local/` | Not in git: instances, saves, builds, reports, ue4ss-src, native-build |
 | `tools/lua/` | `luac54.exe` used by the linter |
 
+Use `-Only ghostseat,backseat,exit-seated` for passenger entry. For pause changes run
+`-Only esc,esc-closed,esc-late` with real keys. The latter two are outside Quick.
 Use `-Only range` for saw timing, Tourist poses and short sway propagation in both directions.
 Run `-Only anomaly,anomaly-real,session-net,knock` for moving hazards, partner visibility and foliage.
 The paired flight trace uses CoopPlayers.nowMs on the same PC. Never subtract timestamps across PCs.

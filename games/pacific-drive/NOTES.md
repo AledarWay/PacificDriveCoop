@@ -5224,3 +5224,24 @@ the host, requests 1 -> 2, no echo. range 12/12 locally and 3 x 12/12 at 15 fps 
 This verifies missed samples. A Tourist disappearing before transmission remains a separate possibility.
 Quick 48/50 including range 12/12. ghostseat sampled 3:shut instead of 3:open, esc found the menu
 already hidden before stopping. Both passed unchanged on rerun (23/23, 7/7). Keep under observation.
+
+## 2026-12-26 - rear entry and Esc at stop
+
+chan-20261226-140235 client.fast sent DR 3 open twice 82 ms apart and shut 1563 ms after
+the first. Monitoring the real door before fixing detected two opens but 1.706 s physically
+open. Suppressing only in nativeDoorWatch missed the other ordering. Filter repeat open for
+the same rear door for 450 ms in sendDoor. Reopen after shut/toggle stays immediate.
+ghostseat now observes both actual door physics and the command count. Quick measured 1.699 s
+and one open. Under lag 1.665 s and one open. Rear exit D1 twitch is outside this fix.
+
+The prior Esc miss already showed vis=false before stop. The test now checks the precondition
+and waits for the idle status. Reproduced a separate failure by unpausing while the same menu
+remained visible after stop: the next Esc left it visible. A 1.4 s guard still failed. Track
+that exact widget via native handle until hidden or invalid, with no solo key override.
+At 15 fps (relay 120,40,1 where applicable) ghostseat 24, backseat 23, exit-seated 5, esc 9,
+esc-closed 9 and esc-late 10 passed. Test real Steam lobby exit on two PCs separately.
+
+Quick 48/50. carswitch simulated hinge repair 32 vs 30, unchanged retry 150/150.
+nextzone guest crash A7E4DF92 21:09:05, chan-n210359, Wilderness_Rocky_07, last logged import
+phase decide. UE4SS IsA -> auto_construct_object -> handle_unreal_property_value, read 0x13.
+No exact Lua caller established. Unchanged retry 23/23, crash remains open.

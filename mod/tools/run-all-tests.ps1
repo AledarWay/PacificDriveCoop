@@ -86,6 +86,8 @@ $tests = @(
     @{ name = 'trunk';         quick = $true;  cmd = { & "$t\trunk-test.ps1" } },
     @{ name = 'gates';         quick = $true;  cmd = { & "$t\gates-test.ps1" } },
     @{ name = 'gates-split';   quick = $false; cmd = { & "$t\gates-test.ps1" -Split } },
+    @{ name = 'esc-late';   quick = $false; cmd = { & "$t\esc-test.ps1" -LateUnpause } },
+    @{ name = 'esc-closed'; quick = $false; cmd = { & "$t\esc-test.ps1" -StopClosed } },
     @{ name = 'esc';           quick = $true;  cmd = { & "$t\esc-test.ps1" } },
     @{ name = 'contact';       quick = $true;  cmd = { & "$t\contact-test.ps1" } },
     @{ name = 'cars';          quick = $true;  cmd = { & "$t\cars-test.ps1" } },

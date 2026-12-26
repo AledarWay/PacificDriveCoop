@@ -31,7 +31,8 @@ What works now, all tested in-game:
 - A **Co-op checklist** under the game's driver checklist shows the lobby, the players and what to do next.
 - The guest's map table shows the host's map with junctions, conditions, hazards and events. The guest can look
   at it, but only the host picks where to go. The garage's time of day and weather are the host's.
-- During a co-op session the pause menu does not stop the game: the other player keeps playing.
+- During co-op the game keeps running while the pause menu is open. If you leave the session
+  with that menu open, solo play pauses. Press Esc to resume.
 
 **Into the zone together**
 - The host drives out as usual. Once the host has left, the guest's garage gate opens, and the guest drives

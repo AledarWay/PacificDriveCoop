@@ -6,6 +6,9 @@ Newest first. The installed mod's version is in files\VERSION.txt of the zip.
 
 0.1.0-alpha23 (being prepared)
 ------------------------------
+Pause menu:
+- Leaving co-op with the menu open restores solo pause even if a late unpause occurs.
+
 World sync:
 - Short pushes on nearby Tourists are less likely to go unnoticed by the other player.
 - Moving anomalies use the sender's timing and correct drift after stopping.
@@ -13,6 +16,7 @@ World sync:
 - Breaks can reach shrubs loaded later even when the two games round their positions differently.
 
 Cars:
+- Rear passenger entry no longer sends two rapid open commands for the same door.
 - Changing a wheel or door is less likely to jolt the other parked car.
 - Driver handover waits briefly for the seat and doors to settle to reduce sudden forward tilts.
 - Refitting a part on the other car no longer loses it when an old equipment update arrives during the transfer.

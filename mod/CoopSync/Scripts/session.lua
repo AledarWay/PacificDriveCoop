@@ -580,21 +580,38 @@ end
 local function pauseMenuOpen()
     for _, m in ipairs(FindAllOf("PDP_PauseMenu_C") or {}) do
         local ok, v = pcall(function() return m:IsValid() and m:GetFullName():find("/Engine/Transient", 1, true) and m:IsVisible() end)
-        if ok and v then return true end
+        if ok and v then return m end
     end
 end
 local function keepRunning()
     local active = coopActive()
-    if S.coopWas and not active then
-        pcall(function()
-            if pauseMenuOpen() then
-                local GS = StaticFindObject("/Script/Engine.Default__GameplayStatics")
-                GS:SetGamePaused(FindFirstOf("PlayerController"), true)
-                M.pauseRestored = (M.pauseRestored or 0) + 1
-            end
-        end)
-    end
+    local leaving = S.coopWas and not active
     S.coopWas = active
+    -- Teardown can unpause again after the initial restore. Follow only
+    -- this open widget until it closes, disappears or co-op resumes.
+    local pending = S.restorePause
+    S.restorePause = nil
+    if not active and not S.coverPaused and (leaving or pending) then
+        local menu
+        if leaving then
+            menu = pauseMenuOpen()
+            if menu and CoopNative_RefPath then
+                local handle = CoopNative_RefPath(Sync.ref(menu))
+                if handle then S.restorePause = handle end
+            end
+        elseif pending then
+            menu = CoopNative_Get(pending)
+            if menu and menu:IsVisible() then S.restorePause = pending else menu = nil end
+        end
+        if menu then
+            local GS = StaticFindObject("/Script/Engine.Default__GameplayStatics")
+            local pc = (CoopSyncFirst or FindFirstOf)("PlayerController")
+            if pc and not GS:IsGamePaused(pc) then
+                GS:SetGamePaused(pc, true)
+                if GS:IsGamePaused(pc) then M.pauseRestored = (M.pauseRestored or 0) + 1 end
+            end
+        end
+    end
     if not active or S.coverPaused then return end
     local GS = StaticFindObject("/Script/Engine.Default__GameplayStatics")
     local pc = FindFirstOf("PlayerController")
