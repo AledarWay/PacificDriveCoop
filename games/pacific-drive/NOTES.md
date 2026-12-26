@@ -5214,3 +5214,13 @@ lagged runs passed all 48 entries with at most 0.4 degrees and 3 cm. Default 12 
 at 0.2 degrees and 1 cm. This does not establish that the rare dive is gone on other saves.
 Final wheel-repeat passed 107/107 at defaults and under lag. Quick 49/50 including carswitch
 150/150. range failed tourist sway (guest 10.1 degrees, rq_TS=0), then passed 11/11 unchanged.
+
+## 2026-12-26 - short Tourist sway
+
+A controlled 140 deg/s guest spin just after a quiet tick was missed with the 100 ms gate:
+host tilt 0, requests 1 -> 1. Sample cached nearby bodies each frame and skip quiet keys before
+physics reads. Full scan and proximity intervals unchanged. Same impulse after fix: 52.7 deg on
+the host, requests 1 -> 2, no echo. range 12/12 locally and 3 x 12/12 at 15 fps with 120,40,1.
+This verifies missed samples. A Tourist disappearing before transmission remains a separate possibility.
+Quick 48/50 including range 12/12. ghostseat sampled 3:shut instead of 3:open, esc found the menu
+already hidden before stopping. Both passed unchanged on rerun (23/23, 7/7). Keep under observation.

@@ -17,6 +17,13 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-26 - short Tourist sway missed between polls
+
+The guest body reached 140 deg/s in a controlled sample immediately after a quiet tick.
+The host received no TS and measured 0 degrees. TOUR.tick now samples cached nearby bodies
+each frame, skipping unmapped and quiet keys before reading physics. Proximity refresh stays
+at one second. range checks remote tilt and that repeated reads cause no duplicates or echo.
+
 ## 2026-12-26 - wheel swaps jolted the other parked car
 
 With all four guest wheels still installed, the guest suspension reacted to the host removing WheelRL.

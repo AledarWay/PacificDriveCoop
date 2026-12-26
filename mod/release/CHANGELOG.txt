@@ -7,6 +7,7 @@ Newest first. The installed mod's version is in files\VERSION.txt of the zip.
 0.1.0-alpha23 (being prepared)
 ------------------------------
 World sync:
+- Short pushes on nearby Tourists are less likely to go unnoticed by the other player.
 - Moving anomalies use the sender's timing and correct drift after stopping.
 - An active partner can become visible again without changing their pose.
 - Breaks can reach shrubs loaded later even when the two games round their positions differently.

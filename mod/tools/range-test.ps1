@@ -211,4 +211,32 @@ $hr = Send $hd "return CoopSyncState.report()"
 # (the guest's own: did its mine sway, did it send - a miss had req_TS=0 on the host, quick suite 2026-11-10)
 $g2 = Send $cd "local a = CoopSync.deref(CoopSyncMap['$k2']) local l = a and a:K2_GetActorLocation() local p = FindFirstOf('PlayerController').Pawn:K2_GetActorLocation() local car = FindFirstOf('BP_CarManager_C').NewCarActor local c = car:K2_GetActorLocation() local function d(x) return l and math.floor(math.sqrt((x.X - l.X) ^ 2 + (x.Y - l.Y) ^ 2)) or -1 end return string.format('tilted=%.1f rq_TS=%s pawn_d=%s car_d=%s car=%s w=%.0f armed=%s gone_ms=%s inlist=%s innear=%s', SW2_MAX or -1, CoopSyncState.report():match('rq_TS=(%d+)') or '0', d(p), d(c), car:GetFName():ToString(), SW_W or -1, tostring(SW_ARMED), tostring(SW_GONE), tostring(SW_INLIST), tostring(SW_INNEAR))"
 Check "the guest's sway reached the host's copy" ([double]$hMax -gt 3 -and (Stat $hr 'req_TS') -ge 1) "host body tilted $hMax deg; host req_TS=$(Stat $hr 'req_TS') | guest: $g2"
+# A single physics sample above the spin threshold, immediately after a quiet
+# sample. Use the actual body and send path, then check the remote motion.
+$oldRequests = Stat $hr 'req_TS'
+$oldEcho = Stat $hr 'ev_TS'
+$watch = Send $hd $tilt.Replace('KEY', $k2)
+$pulse = Send $cd @"
+local T = CoopSyncTour
+local path = CoopSyncMap['$k2']
+local a = CoopSync.deref(path)
+if not CoopSync.alive(a) then return 'missing' end
+local b = a.Body
+local bone = FName('None')
+local function spin(y)
+    b:SetPhysicsAngularVelocityInDegrees({X=0,Y=y,Z=0},false,bone)
+end
+spin(0)
+T.tick()
+spin(140)
+local speed = b:GetPhysicsAngularVelocityInDegrees(bone).Y
+local ok,why = pcall(function() T.tick() T.tick() end)
+spin(0)
+if not ok then return tostring(why) end
+return string.format('speed=%.0f',speed)
+"@
+Start-Sleep 3
+$hr = Send $hd "return CoopSyncState.report()"
+$hPulse = Send $hd "return string.format('%.1f', SW_MAX or -1)"
+Check "short guest sway delivered once without echo" ($pulse -eq 'speed=140' -and $watch -eq 'watching' -and [double]$hPulse -gt 3 -and (Stat $hr 'req_TS') -eq ($oldRequests + 1) -and (Stat $hr 'ev_TS') -eq $oldEcho) "$pulse tilt=$hPulse requests=$oldRequests -> $(Stat $hr 'req_TS') echoes=$oldEcho -> $(Stat $hr 'ev_TS')"
 Finish

@@ -2821,11 +2821,6 @@ local TOUR_PER_TICK = 20 -- TP lines a tick
 local TOUR_POSE_S = 30   -- each pose again this often (one the guest had not mapped yet)
 local TOUR_PUSH_MAX = 500 -- cm/s at the tip
 local function v3s(v) return string.format("%.1f\t%.1f\t%.1f", v.X, v.Y, v.Z) end
-local function tourKey(a)
-    local ref = Sync.ref(a)
-    if role == "host" then return ref end
-    return reverse[ref]
-end
 function TOUR.tick()
     local now = os.clock()
     if now - TOUR.listAt > 10 then
@@ -2860,9 +2855,9 @@ function TOUR.tick()
             if Sync.alive(a) then pcall(function() a.PreventExplodeOnAngle = false end) end
         end
     end
-    -- the sways near this side's player, 10 times a second
-    if now - TOUR.at < 0.1 then return end
-    TOUR.at = now
+    -- A short contact can peak and disappear between 100 ms polls.
+    -- Sample only the cached nearby bodies each frame. Keep the slower
+    -- proximity scan and the per-key echo suppression independent.
     if now - TOUR.nearAt > 1 then
         TOUR.nearAt = now
         TOUR.near = {}
@@ -2880,13 +2875,13 @@ function TOUR.tick()
         end
     end
     for _, path in ipairs(TOUR.near) do
-        local a = Sync.deref(path)
+        local key = role == "host" and path or reverse[path]
+        local a = key and now - (TOUR.quiet[key] or -1e9) > TOUR_QUIET_S and Sync.deref(path)
         if Sync.alive(a) then
             local ok, w = pcall(function() return a.Body:GetPhysicsAngularVelocityInDegrees(FName("None")) end)
             if ok and w and w.X * w.X + w.Y * w.Y + w.Z * w.Z > TOUR_SPIN ^ 2 then
-                local key = tourKey(a)
                 local okV, v = pcall(function() return a.Body:GetPhysicsLinearVelocityAtPoint(a.TipScene:K2_GetComponentLocation(), FName("None")) end)
-                if key and okV and v and now - (TOUR.quiet[key] or -1e9) > TOUR_QUIET_S then
+                if okV and v then
                     TOUR.quiet[key] = now
                     -- (a body in a heap or a blast flies off at 1000s: the other side's push held to a kick's)
                     local n = math.sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z)
@@ -3376,7 +3371,7 @@ function M.start(syncModule, r, channelDir, hostListPath)
     HZ.physOff = {}
     RANGE.list, RANGE.stopped, RANGE.inside, RANGE.at, RANGE.scanAt, RANGE.sentAll = {}, {}, {}, -1e9, -1e9, -1e9
     TOUR.list, TOUR.near, TOUR.posed, TOUR.quiet, TOUR.fuse = {}, {}, {}, {}, {}
-    TOUR.at, TOUR.listAt, TOUR.nearAt = -1e9, -1e9, -1e9
+    TOUR.listAt, TOUR.nearAt = -1e9, -1e9
     if role == "host" then
         io.open(chan .. "/host.events", "wb"):close()
         io.open(chan .. "/client.requests", "wb"):close()
