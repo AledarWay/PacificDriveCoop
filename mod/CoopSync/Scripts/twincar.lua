@@ -535,6 +535,24 @@ end
 
 -- The other side: the owner's contents onto the twin's container (slots the local player just changed wait until
 -- the owner's line has it: PENDING_S)
+-- Wheel and door callbacks consult the manager even for a slot in another container.
+-- Scope that lookup to the receiving car for the synchronous transfer only.
+local function fillCarSlot(car, cont, slot, want, outer)
+    if not (slot:match("^Car%.Equip%.Essentials%.Wheel") or slot:match("^Car%.Equip%.Body%.Doors")) then
+        return fillSlot(cont, slot, want, outer)
+    end
+    local cm = manager()
+    local prev = cm and cm.NewCarActor
+    car = car or M.ownCar()
+    if not (prev and prev:IsValid() and car and car:IsValid()) or prev:GetAddress() == car:GetAddress() then
+        return fillSlot(cont, slot, want, outer)
+    end
+    cm.NewCarActor = car
+    local ok, done = pcall(fillSlot, cont, slot, want, outer)
+    cm.NewCarActor = prev
+    return ok and done
+end
+
 local PENDING_S = 4
 local STRAY_S = 1.5 -- a part gone from a twin slot and not with the local player after this long: not taken (watchEquip)
 function M.applyEquip(twin, equip)
@@ -569,7 +587,7 @@ function M._applyEquip(twin, equip)
         elseif p and now - p < PENDING_S and want ~= (cur[slot] or "-") then
             -- (the owner has not seen our change yet)
         elseif want ~= (cur[slot] or "-") then
-            local ok, done = pcall(fillSlot, cont, slot, want, FindFirstOf("PlayerController"))
+            local ok, done = pcall(fillCarSlot, twin, cont, slot, want, FindFirstOf("PlayerController"))
             if ok and done then n = n + 1 else M.equipStats.errors = M.equipStats.errors + 1 end
             e.applied[slot] = want
             e.pending[slot] = nil
@@ -609,7 +627,7 @@ function M.watchEquip(twin)
             else
                 e.leftAt[slot] = nil
                 pcall(function() if old:IsValid() then old:Remove(true) end end)
-                local ok, done = pcall(fillSlot, cont, slot, was, FindFirstOf("PlayerController"))
+                local ok, done = pcall(fillCarSlot, twin, cont, slot, was, FindFirstOf("PlayerController"))
                 if not (ok and done) then M.equipStats.errors = M.equipStats.errors + 1 end
                 M.equipStats.strays = (M.equipStats.strays or 0) + 1
                 restored = true
@@ -631,7 +649,7 @@ end
 function M.ownerEquip(slot, want)
     local cont = realContainer()
     if not (cont and cont:IsValid()) then return "no car container" end
-    local ok, done = pcall(fillSlot, cont, slot, want, FindFirstOf("PlayerController"))
+    local ok, done = pcall(fillCarSlot, nil, cont, slot, want, FindFirstOf("PlayerController"))
     M.equipStats.owner = M.equipStats.owner + 1
     if not (ok and done) then M.equipStats.errors = M.equipStats.errors + 1 return "failed: " .. tostring(done) end
     return "ok"

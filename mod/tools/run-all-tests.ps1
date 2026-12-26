@@ -56,6 +56,7 @@ $tests = @(
     @{ name = 'ghostseat';     quick = $true;  cmd = { & "$t\ghostseat-test.ps1" } },
     # (ghostseat-old - ghostseat-test.ps1 -Ghost - left out since 2026-11-03: the ghost path is used by no game, only
     # that test, and it fails 6/14 since the native cars; the owner's call: out of the suite, the code stays)
+    @{ name = 'wheel-repeat'; quick = $false; cmd = { & "$t\twin-equip-test.ps1" -WheelRepeat } },
     @{ name = 'twin-equip';    quick = $true;  cmd = { & "$t\twin-equip-test.ps1" } },
     @{ name = 'twin-state';    quick = $true;  cmd = { & "$t\twin-state-test.ps1" } },
     @{ name = 'twin-ctl';      quick = $true;  cmd = { & "$t\twin-ctl-test.ps1" } },

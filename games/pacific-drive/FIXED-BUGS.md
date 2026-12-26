@@ -17,6 +17,13 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-26 - wheel swaps jolted the other parked car
+
+With all four guest wheels still installed, the guest suspension reacted to the host removing WheelRL.
+Five of eight swaps exceeded two degrees and no idle controls did. twincar.fillCarSlot scopes NewCarActor
+to the car receiving wheel or door changes, restoring the old reference even if fillSlot throws.
+wheel-repeat checks both views, interleaved idle controls and manager identity. Keep door jitter under review.
+
 ## 2026-12-22 - refitted wheel lost before EX
 
 Replaying the owner's prior EQ immediately after TransferSingleIntoSlot left both inventory and slot empty.

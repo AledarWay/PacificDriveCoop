@@ -7,7 +7,7 @@
 #   4. host takes the guest car's wheel off its twin -> guest's real slot empty
 #   5. host takes a device off its own seat 3 -> the guest's twin follows
 #   6. host takes parts off its own car and puts them back, the guest's car beside it -> the guest's car stands still
-param([switch]$Keep, [switch]$OldZone)
+param([switch]$Keep, [switch]$OldZone, [switch]$WheelRepeat)
 $root = "C:\PacificDriveCoop"; $t = "$root\mod\tools"; $inst = "$root\local\instances"
 $hd = "$inst\host\coopdev"; $cd = "$inst\client\coopdev"
 $lib = "CoopSync = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/spawnsync.lua') CoopSyncState = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/statesync.lua') CoopPlayers = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/playersync.lua')"
@@ -63,6 +63,27 @@ Start-Sleep 3
 Start-Sleep 15
 "  host: " + (Send $hd "return CoopPlayers.botExitCar()") + " | guest: " + (Send $cd "return CoopPlayers.botExitCar()")
 Start-Sleep 4
+
+if ($WheelRepeat) {
+    $guard = @'
+local T = CoopPlayers.twinModule()
+WHEEL_CHECK = {calls=0, changed=0}
+local function monitor(fn)
+    return function(...)
+        local m = FindFirstOf("BP_CarManager_C")
+        local before = CoopSync.ref(m.NewCarActor)
+        local result = fn(...)
+        WHEEL_CHECK.calls = WHEEL_CHECK.calls + 1
+        if CoopSync.ref(m.NewCarActor) ~= before then WHEEL_CHECK.changed = WHEEL_CHECK.changed + 1 end
+        return result
+    end
+end
+T.applyEquip = monitor(T.applyEquip)
+T.ownerEquip = monitor(T.ownerEquip)
+return "monitoring"
+'@
+    foreach ($dir in $hd,$cd) { Send $dir $guard }
+}
 
 "=== 1. twins from the owners' equipment"
 $g = EqState $cd; $h = EqState $hd
@@ -161,10 +182,36 @@ foreach ($condition in 'three wheels','four wheels') {
     Start-MotionWatch
     Start-Sleep 24
     Test-Motion "$condition idle"
+    if ($WheelRepeat -and $condition -eq 'four wheels') {
+        foreach ($part in $w, 'Car.Equip.Body.DoorsFR') {
+            $saved = TwinSlot $cd $part
+            if ($saved -notmatch '^/Game/') { throw "Missing part for repeated swaps: $part" }
+            $rounds = if ($part -eq $w) { 8 } else { 4 }
+            foreach ($round in 1..$rounds) {
+                Start-MotionWatch
+                foreach ($want in '-', $saved) {
+                    $reply = Send $hd "return CoopPlayers.twinModule().ownerEquip('$part', '$want')"
+                    Start-Sleep 2
+                    $got = TwinSlot $cd $part
+                    Check "round $round $part replicated" ($reply -eq 'ok' -and $got -eq $want) "$reply $got"
+                }
+                Test-Motion "$part $round"
+                Start-MotionWatch
+                Start-Sleep 4
+                Test-Motion "control $part $round"
+            }
+        }
+    }
 }
 $g = EqState $cd; $h = EqState $hd
 Check "no equipment errors, own items' links whole on both sides" ($g.equip_errors -eq '0' -and $h.equip_errors -eq '0' -and $g.broken_links -eq '0' -and $h.broken_links -eq '0') "guest: $($g.raw) | host: $($h.raw)"
 
+if ($WheelRepeat) {
+    foreach ($dir in $hd,$cd) {
+        $summary = KV (Send $dir "return string.format('calls=%d changed=%d', WHEEL_CHECK.calls, WHEEL_CHECK.changed)")
+        Check "equipment transfers preserve manager car on $dir" ([int]$summary.calls -ge 16 -and $summary.changed -eq '0') $summary.raw
+    }
+}
 "  errors host: " + (Send $hd "return CoopPlayers.report()")
 "  errors guest: " + (Send $cd "return CoopPlayers.report()")
 "=== RESULT: $script:pass passed, $script:fail failed"
