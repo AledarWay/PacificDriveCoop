@@ -795,6 +795,13 @@ function TD.logDoor(kind, n, op)
     if #TD.drLog > 40 then table.remove(TD.drLog, 1) end
 end
 function TD.sendDoor(n, op)
+    -- Native door flags and the entry action can report the same rear
+    -- opening in either order. Never suppress a reopen after shut/toggle.
+    if n == 3 or n == 4 then
+        local now, last = M.nowMs(), TD.rearOpen[n]
+        if op == "open" and last and now >= last and now - last < 450 then return end
+        TD.rearOpen[n] = op == "open" and now or nil
+    end
     TD.logDoor("s", n, op)
     if op == "shut" then TD.shutSentMs = TD.shutSentMs or {} TD.shutSentMs[n] = M.nowMs() end
     append(outFile, string.format("DR\t%d\t%d\t%s", M.nowMs(), n, op))
@@ -5045,6 +5052,7 @@ end
 
 -- opts.ownCar (client): own-car mode - the client keeps driving its own car, the host's car is a copy.
 function M.start(syncModule, r, channelDir, opts)
+    TD.rearOpen = {}
     act, TD.sharedBraking = nil, nil
     if CoopSyncHitch then CoopSyncHitch.crumbsFor(30) end
     Sync, role, chan = syncModule, r, channelDir

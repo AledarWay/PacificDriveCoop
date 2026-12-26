@@ -17,6 +17,13 @@ powershell -File mod/tools/run-all-tests.ps1 -Only seats,leg-seated,carswitch -L
 powershell -File mod/tools/run-all-tests.ps1 -Only wheel,gascap,paint,runover,anomaly,garage-radio,nextzone,garage-seat,carswitch -Lag 120,40,1
 ```
 
+### Partner entry through the rear door
+
+Use `-Only ghostseat,backseat,exit-seated` with and without `-Fps 15 -Lag 120,40,1`.
+ghostseat samples the host's rear left door during entry, counts DR opens and verifies seat 3.
+A snapshot 900 ms after an external E command could land after the door closed. Check the
+logged duration and command order. The driver's door twitch on rear exit is a separate issue.
+
 ### Repair next to a parked car
 
 Run `-Only twin-equip -Fps 15 -Lag 120,40,1`. The guest car must descend before measuring.

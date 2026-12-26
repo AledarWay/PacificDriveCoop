@@ -147,10 +147,40 @@ Check "the guest's twin shows it shut" ((TwinYaw $cdoor) -lt 5) "guest: $($cdoor
 
 "=== 3. the guest gets into the host car's back seat through its door (seat freed of its device first)"
 "  host: " + (Send $hd "return CoopPlayers.removeSeatDevice(3)"); Start-Sleep 3
-"  guest: " + (Tap $cd 3); Start-Sleep -Milliseconds 900
-$hdoor = Door $hd 3
-Check "the host's back door opened for the entry" ($hdoor.own_open -eq 'true') "host: $($hdoor.raw)"
-Start-Sleep 4
+# A single late read can land after the door has shut. Observe the actual
+# owner door during the whole tap, separately from the received commands.
+$observe = @'
+local T = CoopPlayers.twinModule()
+local car = T.ownCar()
+local path = CoopSync.ref(car)
+local function opens()
+    local _, n = CoopPlayers.doorLog():gsub("d%d+:3:open", "")
+    return n
+end
+local w = {initial=T.doorOpen(car,3), samples=0, count=opens()}
+ENTRY_DOOR = w
+local start = os.clock()
+local timer
+timer = LoopInGameThreadWithDelay(25,function()
+    local t = os.clock() - start
+    if ENTRY_DOOR ~= w or t > 25 then CancelDelayedAction(timer) return end
+    local c = CoopSync.deref(path)
+    if not CoopSync.alive(c) then return end
+    if T.doorOpen(c,3) then
+        w.first = w.first or t
+        w.samples = w.samples + 1
+    elseif w.first then
+        w.closed = w.closed or t
+    end
+end)
+return "armed"
+'@
+$armed = Send $hd $observe
+"  guest: " + (Tap $cd 3)
+Start-Sleep 5
+$entry = KV (Send $hd "local w=ENTRY_DOOR ENTRY_DOOR=nil local log=CoopPlayers.doorLog() local _,n=log:gsub('d%d+:3:open','') return string.format('initial=%s samples=%d duration=%.3f opens=%d log=%s', tostring(w.initial),w.samples,(w.closed or 0)-(w.first or 0),n-w.count,log)")
+Check "host rear door opened and closed during entry" ($armed -eq 'armed' -and $entry.initial -eq 'false' -and [int]$entry.samples -ge 2 -and [double]$entry.duration -gt 0) $entry.raw
+Check "one rear door open command per entry" ($entry.opens -eq '1') $entry.raw
 $g = Ghost $cd; $hp = Puppet $hd; $hs = KV (Send $hd "return CoopPlayers.seatInfo()"); $hdoor = Door $hd 3
 Check "guest sits in the host's car (twin), back left seat" ($g.in_ghost -eq 'H' -and $g.seat -eq '3') $g.raw
 Check "host: the guest's puppet sits on its seat 3" ($hp.state -eq 'sit' -and $hs.client_seat -eq '3') "puppet: $($hp.raw) | seats: $($hs.raw)"
