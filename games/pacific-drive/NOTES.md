@@ -5195,3 +5195,22 @@ Quick 48/50. runover lid low then passed 10/10. twin-equip 31/33 then 30/33 at d
 Four-wheel inventory phase peaked at 4.057 then 5.830 degrees, both peers saw it with a grounded
 guest car. Check suspension and contact during host WheelRL removal next. Keep thresholds.
 Final lagged set anomaly 13/13, anomaly-real 6/6, knock 4/4, session-net 13/13, twin-equip 33/33.
+
+## 2026-12-26 - nearby suspension reaction and entry timing
+
+Archived guest chan-20261223-035719: host WheelRL disappeared at 1797987832790, guest roll
+went from -4.85 to -9.67 at 1797987832946, suspension visuals moved while all guest wheels
+stayed installed. Before the fix wheel-repeat failed 5/8 rear left swaps (peak 7.575 degrees),
+0/8 idle controls. Pointing NewCarActor at the receiving car during fillSlot stopped those jolts.
+An outlier 123 ms after DoorsFR refit prompted the same guard for doors. No persistent manager,
+controller, gear, input or physics changes. The test compares the manager before and after each call.
+Earlier lagged runs saw 3.874 degrees on three wheels at idle and 6.316 on a door change.
+These remain monitoring cases. Keep testing actual drops and parked cars on slopes.
+
+At 15 fps with 120,40,1 lag the guest driving the host car pitched down 27.9 and 28.1 degrees
+on round 12 of two entry-repeat runs. At DV start the pawn was still settling into the seat.
+Require continuous readiness for 200 ms, bounded by the existing 4 s fallback. Four subsequent
+lagged runs passed all 48 entries with at most 0.4 degrees and 3 cm. Default 12 entries peaked
+at 0.2 degrees and 1 cm. This does not establish that the rare dive is gone on other saves.
+Final wheel-repeat passed 107/107 at defaults and under lag. Quick 49/50 including carswitch
+150/150. range failed tourist sway (guest 10.1 degrees, rq_TS=0), then passed 11/11 unchanged.

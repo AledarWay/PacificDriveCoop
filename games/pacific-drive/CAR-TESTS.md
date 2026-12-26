@@ -24,11 +24,17 @@ Compare three and four wheels during host part swaps, inventory removal/refit an
 Both peers must stay under 15 cm and 2 degrees. The host uses SwapEquipment to remove its own
 rear left wheel and a slot transfer for refitting. Test actual drops between cars separately.
 
+Use `-Only wheel-repeat` to extend twin-equip with eight WheelRL and four DoorsFR cycles on the host,
+each followed by idle observation. Check the manager reference after every monitored call on both peers.
+On 2026-12-26 the default run passed 107/107. Under lag watch for door and three-wheel idle outliers.
+
 ### Repeated handover
 
 Run `-Only entry-repeat -Fps 15` with and without `-Lag 120,40,1`. Each run exercises 12 guest entries
 through the host driver's door. On 2026-12-22 both runs peaked at 0.4 degrees and 2 cm. The deliberate
-45 degree spin triggered the monitor. Keep the 2 degree / 20 cm limits. The rare dive remains open.
+45 degree spin triggered the monitor. Keep the 2 degree / 20 cm limits. On 2026-12-26 two lagged runs dived
+on round 12. With a 200 ms settle interval four lagged runs passed, at most 0.4 degrees and 3 cm.
+Check accelerator response and repeat on two PCs before closing the rare dive.
 
 ## First-tap and handback results
 

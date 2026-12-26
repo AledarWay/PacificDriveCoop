@@ -30,6 +30,7 @@ CoopSync is an unofficial two-player co-op mod for Pacific Drive (UE4 4.27, proj
 Run `-Only anomaly,anomaly-real,session-net,knock` for moving hazards, partner visibility and foliage.
 The paired flight trace uses CoopPlayers.nowMs on the same PC. Never subtract timestamps across PCs.
 
+For repeated repairs and handovers run `-Only wheel-repeat,entry-repeat` with and without `-Fps 15 -Lag 120,40,1`.
 For equipment changes run `-Only twin-equip -Fps 15 -Lag 120,40,1`. Check both parking heights
 before attributing a late tilt to a part swap.
 

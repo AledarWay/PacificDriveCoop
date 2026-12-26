@@ -1221,8 +1221,15 @@ function TD.entrySettled(pawn, ig)
     if ig.inAt and M.nowMs() - ig.inAt > TD.ENTRY_WAIT_MS then return true end
     local ok, seated = pcall(function() return (pawn.PercentInCar or 1) >= 0.99 end)
     local g = ghostOf(ig.tag)
-    if (ok and not seated) or (g and not Twin.doorsSettled(g)) then st.entryWaits = (st.entryWaits or 0) + 1 return false end
-    return true
+    if (ok and not seated) or (g and not Twin.doorsSettled(g)) then
+        ig.settledAt = nil
+        st.entryWaits = (st.entryWaits or 0) + 1
+        return false
+    end
+    -- PercentInCar reaches one while the pawn is still attaching. Let the
+    -- final transform and door constraint settle before enabling simulation.
+    ig.settledAt = ig.settledAt or M.nowMs()
+    return M.nowMs() - ig.settledAt >= 200
 end
 function TD.startDriving(tag)
     local g = ghostOf(tag)

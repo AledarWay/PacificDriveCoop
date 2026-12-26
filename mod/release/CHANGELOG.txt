@@ -12,6 +12,8 @@ World sync:
 - Breaks can reach shrubs loaded later even when the two games round their positions differently.
 
 Cars:
+- Changing a wheel or door is less likely to jolt the other parked car.
+- Driver handover waits briefly for the seat and doors to settle to reduce sudden forward tilts.
 - Refitting a part on the other car no longer loses it when an old equipment update arrives during the transfer.
 - Faster updates when the other player removes or refits a part on their car.
 

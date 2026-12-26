@@ -1,7 +1,15 @@
-# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-23)
+# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-26)
 
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
+
+## 2026-12-26 - nearby repairs and repeated entry, alpha23 pending
+
+Use -Only wheel-repeat,entry-repeat -Fps 15 -Lag 120,40,1. Wheel and door slot transfers temporarily
+point the manager at the receiving car. Do not switch controller, seat or driver for a part change.
+Entry now needs 200 ms of continuous readiness before the existing four-second fallback.
+On two PCs check acceleration after entry, equipment swaps, idle roll on three wheels and real dropped parts.
+A door swap and three-wheel idle exceeded limits in separate earlier stress runs. Keep monitoring both.
 
 ## 2026-12-23 - hazard drift, partner visibility and late breaks, alpha23 pending
 

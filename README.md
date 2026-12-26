@@ -157,8 +157,8 @@ entry, note whether the door highlighted and which player last drove the car.
   It was seen twice in about 150 test runs. If it happens to you, please send the reports.
 - The computer screen's overall status text and clock in the other player's car still show your own car's.
 - In drive with the engine on, a car left alone creeps away. This is the game's own behaviour.
-- Rarely, after repeated driver hand-overs, a car can still tip nose down for a second. The door-hinge fix reduced
-  this, but the remaining case is still under investigation; please send both reports if it happens.
+- When you take the other car's wheel, the mod waits briefly for the seat and doors to settle.
+  If the car tips forward or a nearby repair jolts your parked car, please send reports from both PCs.
 - Getting out of the back seat by the in-car E, the driver's door twitches briefly (about 8 degrees) before it shuts.
   The game always exits through the driver's door and opens it with a physics impulse; the mod holds it shut and opens
   the back door for the exit, but the impulse twitch remains. The exit itself works normally.
