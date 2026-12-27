@@ -114,6 +114,41 @@ $dashRead = Get-Content "$t\cmds\dash-read.lua" -Raw
 Start-Sleep 15
 $gd = KV (Send $cd $dashRead); $hd2 = KV (Send $hd $dashRead)
 function Num($s) { if ($s) { [double]($s -replace ',', '.') } else { -1 } }
+# Distinguish the two cars even when their clocks and condition happen to agree.
+$screen = @'
+local T = CoopPlayers.twinModule()
+local own = T.ownCar()
+for _, a in ipairs(FindAllOf("BP_PlayerCar_Computer_C") or {}) do
+    local car = a:GetAttachParentActor()
+    if car and car:IsValid() and PICK then
+        local w = a.Widget:GetUserWidgetObject()
+        local t = w.UMG_ZoneTime
+        local widgets = { t.TimeText_Hour, t.TimeText_Minute, w.OverallText }
+        local mark = {"04", "17", "Test;/," .. utf8.char(1046)}
+        local matched = true
+        if MODE == 1 then
+            SCREEN_OLD = {tick=t.bHasScriptImplementedTick}
+            t.bHasScriptImplementedTick = false
+        elseif MODE == 2 then t.bHasScriptImplementedTick = SCREEN_OLD.tick end
+        for i, widget in ipairs(widgets) do
+            if MODE == 1 then
+                SCREEN_OLD[i] = widget:GetText():ToString()
+                widget:SetText(FText(mark[i]))
+            elseif MODE == 2 then widget:SetText(FText(SCREEN_OLD[i])) end
+            if widget:GetText():ToString() ~= mark[i] then matched = false end
+        end
+        return matched and "marked" or "normal"
+    end
+end
+return "missing"
+'@
+$ownScreen = $screen.Replace('PICK','car:GetAddress() == own:GetAddress()')
+$set = Send $cd $ownScreen.Replace('MODE','1')
+Start-Sleep 3
+$copy = Send $hd $screen.Replace('PICK','T.isTwin(car)').Replace('MODE','0')
+$localScreen = Send $hd $ownScreen.Replace('MODE','0')
+$restore = Send $cd $ownScreen.Replace('MODE','2')
+Check "guest clock and status reach only the twin computer" ($set -eq 'marked' -and $copy -eq 'marked' -and $localScreen -eq 'normal' -and $restore -eq 'normal') "guest=$set copy=$copy own=$localScreen restored=$restore"
 Check "the host's twin of the guest's car: the battery digits show the guest's charge, not the host's" ([math]::Abs((Num $hd2.twin_text) - [double]$gd.own_bat) -lt 0.2 -and [math]::Abs((Num $hd2.twin_text) - [double]$hd2.own_bat) -gt 1) "host twin text $($hd2.twin_text), guest's charge $($gd.own_bat), host's own $($hd2.own_bat) | $($hd2.raw)"
 Check "the host's twin of the guest's car: the computer's part icon shows the twin's own part, hurt like the guest's" ($hd2.twin_part_item -eq 'this_car' -and [double]$hd2.twin_part -lt 0.99 -and [math]::Abs([double]$hd2.twin_part - [double]$gd.own_part) -lt 0.05) "host twin $($hd2.twin_part) ($($hd2.twin_part_item)), guest own $($gd.own_part), host own $($hd2.own_part)"
 "  guest: charge back " + (Send $cd "local T = CoopPlayers.twinModule() for _, u in ipairs(DASH_UNDO) do T.ownerState(u[1], 'b', u[2]) end return #DASH_UNDO .. ' batteries'")

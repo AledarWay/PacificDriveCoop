@@ -17,6 +17,13 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-27 - partner computer showed local status and time
+
+The twin used the local UMG_ZoneTime tick and OverallText. Copy both readings from the
+owner. The separate DC field works with older battery packets. cars-test marks the
+guest screen, checks the host's two cars independently and restores the original values.
+Status text follows the owner's language. Colors remain local.
+
 ## 2026-12-27 - late or shifted weather snapshots
 
 Both missing cloud fields used the same Lua array index. North and world shifted left,

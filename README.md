@@ -55,6 +55,7 @@ What works now, all tested in-game:
   - Your own game drives the car, so there is no input delay.
 - Doors, the trunk and the hood open and shut for both players. Paint, part wear (dents, scorch, radiation), the
   dashboard readings and the radio (the same track at the same moment) match on both sides.
+  The car computer shows its owner's clock and status text in the owner's language.
 - When you remove or refit a car part, the other player sees the change on your car.
   Very fast swaps can show only the final state.
 - Both cars can take damage in a collision and lose parts. Each game calculates damage to its own car.
@@ -158,7 +159,6 @@ entry, note whether the door highlighted and which player last drove the car.
 - The guest's game can crash now and then while entering the host's zone or following the host to the next zone.
   The latest build checks inventory references during loading. Update both the Lua scripts and
   CoopNative together on both PCs. If a crash recurs, please send the reports.
-- The computer screen's overall status text and clock in the other player's car still show your own car's.
 - In drive with the engine on, a car left alone creeps away. This is the game's own behaviour.
 - When you take the other car's wheel, the mod waits briefly for the seat and doors to settle.
   If the car tips forward or a nearby repair jolts your parked car, please send reports from both PCs.

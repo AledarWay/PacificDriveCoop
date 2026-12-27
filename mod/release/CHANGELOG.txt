@@ -11,6 +11,7 @@ Pause menu:
 
 World sync:
 - Lighting and fog follow faster changes. Guests ignore stale weather and snapshots from other zones.
+- The partner car's computer now shows its owner's time and status text in their language.
 - Corrected the guest's exit detection distance at scaled gates and avoided active exits
   when moving the guest car next to the host on arrival.
 - Added a safeguard against a possible guest crash when checking loot during zone changes.

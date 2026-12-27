@@ -1743,6 +1743,10 @@ function M.pose(car)
     -- the wiper blades: their timeline's position, last ("WT=<pos>", no commas: the entries' pattern skips it)
     -- the dash's readings ("DB=...", no commas either; before WT, which ends the line)
     pcall(function() out[#out + 1] = M.dashLine(c) end)
+    if os.clock() >= (c.nextComputer or 0) then
+        c.nextComputer = os.clock() + 0.5
+        pcall(function() out[#out + 1] = M.computerLine(c) end)
+    end
     pcall(function() out[#out + 1] = string.format("WT=%.3f", car.Timeline_wiperblade:GetPlaybackPosition()) end)
     return table.concat(out, ";")
 end
@@ -1765,7 +1769,36 @@ end
 -- also while the guest sat in it. So the owner puts its readings in the pose ("DB=<charge>/<max charge>/<car health>")
 -- and the twin's dash parts stop reading their own: the LimBox and computer actors' ticks and the digit widgets' script
 -- Tick off, the owner's values set, the part icons pointed at the twin's own items (their health is the owner's:
--- applyState). (Not done: the computer's overall status text and its clock still come from this side.)
+-- applyState).
+-- Preserve the owner's displayed status, including non-ASCII text, without
+-- admitting pose delimiters. The clock has its own Tick on the remote widget.
+function M.computerLine(c)
+    local pc = c["PC@actor"] and Sync.deref(c["PC@actor"])
+    if not pc then return end
+    local w = pc.Widget:GetUserWidgetObject()
+    local t = w.UMG_ZoneTime
+    local h, m = t.TimeText_Hour:GetText():ToString(), t.TimeText_Minute:GetText():ToString()
+    local status = w.OverallText:GetText():ToString()
+    if not (h:match("^%d%d?$") and m:match("^%d%d$")) or #status > 96 then return end
+    return "DC=" .. h .. "/" .. m .. "/" .. status:gsub(".", function(b) return string.format("%02x", b:byte()) end)
+end
+
+local function applyComputer(c, s)
+    local h, m, hex = s:match("DC=(%d%d?)/(%d%d)/(%x*)")
+    if not h or #hex > 192 or #hex % 2 ~= 0 or tonumber(m) > 59 then return end
+    local status = hex:gsub("%x%x", function(b) return string.char(tonumber(b, 16)) end)
+    if not utf8.len(status) or status:find("%c") then return end
+    local pc = c["PC@actor"] and Sync.deref(c["PC@actor"])
+    if not pc then return end
+    local w = pc.Widget:GetUserWidgetObject()
+    local t = w.UMG_ZoneTime
+    t.bHasScriptImplementedTick = false
+    t.TimeText_Hour:SetText(FText(h))
+    t.TimeText_Minute:SetText(FText(m))
+    w.OverallText:SetText(FText(status))
+    pc:UpdateMaterialWithWidgetData()
+end
+
 function M.dashLine(c)
     local lb = c["LB@actor"] and Sync.deref(c["LB@actor"])
     local rm = CoopSyncFirst("BP_ResourceManager_C")
@@ -2029,6 +2062,7 @@ function M.applyPose(twin, s)
     end
     applyWipers(twin, s)
     applyDash(twin, c, s)
+    if s:find("DC=", 1, true) then pcall(applyComputer, c, s) end
     M.stats.poses = (M.stats.poses or 0) + 1
     return n
 end

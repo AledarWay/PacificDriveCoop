@@ -5277,3 +5277,11 @@ Check dawn and changing fog over Steam. Local samples do not measure display set
 Read garage state and gate counters from one status line. Check both actors before a
 Tourist push. Quick 49/50 (entry-spin Steam initialization aborted). At 15 fps with
 120,40,1 range 12/12, startflow 30/30, entry-spin 5/5.
+
+## 2026-12-27 - partner computer display, alpha23 pending
+
+Optional DC field before WT carries owner clock and hex UTF-8 status twice per second.
+Only the twin ZoneTime widget tick is disabled. cars passed 40/40 twice, including
+04:17 and a marked guest status, host own unchanged. Confirm rendered colors and
+clock movement on two PCs. Quick 49/50, runover lid low after placement (local/sky-lid.log),
+10/10 on retry. Across eight nextzone lighting runs worst P90 fog 2.7%, sun 1.2%.
