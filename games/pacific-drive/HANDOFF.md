@@ -3,6 +3,14 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-27 - sky sync, alpha23 pending
+
+W snapshots every 125 ms. Preserve both cloud slots and check sender stamp and world
+before applying time, preset or fog. Run tools/lua/lua54.exe mod/tools/weather-packet-test.lua.
+Quick 48/50, range and startflow passed on retry. Six nextzone runs including Quick
+passed paired lighting checks, 308 samples. Worst per-run P90 fog 2.7%, sun 0.6%.
+Check dawn and changing fog over Steam. Local samples do not measure display settings.
+
 ## 2026-12-27 - guest inventory guard, alpha23 pending
 
 A7E4DF92, chan-n210359, Wilderness_Rocky_07. InventoryContainer occurs at offset 4248

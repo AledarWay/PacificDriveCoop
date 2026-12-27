@@ -10,6 +10,7 @@ Pause menu:
 - Leaving co-op with the menu open restores solo pause even if a late unpause occurs.
 
 World sync:
+- Lighting and fog follow faster changes. Guests ignore stale weather and snapshots from other zones.
 - Corrected the guest's exit detection distance at scaled gates and avoided active exits
   when moving the guest car next to the host on arrival.
 - Added a safeguard against a possible guest crash when checking loot during zone changes.

@@ -168,7 +168,7 @@ entry, note whether the door highlighted and which player last drove the car.
 - In alpha23, guests can use an anchor once the host confirms the pickup. On slow connections
   it can take a moment for the anchor to appear in the guest's hands.
 - The zone's light can look brighter in one game than in the other. The mod syncs the time of day and the
-  weather; the rest comes from each player's graphics settings.
+  weather. Small differences can remain during rapid changes or with different graphics settings.
 - Instability spots on the map and wreck paint were fixed in alpha 21 but are not yet checked by a real two-PC game.
 
 ## Not done yet / planned

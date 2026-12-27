@@ -5263,3 +5263,11 @@ so a 500 local-unit allowance covered up to 50.35 m. Use world cm and avoid acti
 when relocating the guest. Revisit checks 4 m and 10 m on each axis at both visits.
 Quick 50/50 including revisit 13/13, gates 6/6 and nextzone 23/23. Monitor fog P90
 (5.2% on a focused run, 2% on Quick, threshold unchanged at 5%).
+
+## 2026-12-27 - sky sync, alpha23 pending
+
+W snapshots every 125 ms. Preserve both cloud slots and check sender stamp and world
+before applying time, preset or fog. Run tools/lua/lua54.exe mod/tools/weather-packet-test.lua.
+Quick 48/50, range and startflow passed on retry. Six nextzone runs including Quick
+passed paired lighting checks, 308 samples. Worst per-run P90 fog 2.7%, sun 0.6%.
+Check dawn and changing fog over Steam. Local samples do not measure display settings.

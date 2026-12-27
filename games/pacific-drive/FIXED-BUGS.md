@@ -17,6 +17,13 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-27 - late or shifted weather snapshots
+
+Both missing cloud fields used the same Lua array index. North and world shifted left,
+and even valid packets touched the sky before the world check. Keep both placeholders,
+discard stale stamps and check the zone before touching the manager. The offline packet
+test covers missing clouds and resuming in a new session. Keep checking fog at dawn.
+
 ## 2026-12-27 - excessive zone exit margin
 
 A guest near an entrance could accept a distant transition event. InverseTransformLocation

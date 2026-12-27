@@ -22,7 +22,7 @@ if CoopNative_HasPath then SFO = function(p) if CoopNative_HasPath(p) then retur
 
 -- (was 2000: the fog and the sun swing over ~30 s - wind, gusts - and the guest stepped 2 s behind the host, sun and
 -- fog up to 10 % off side by side, 2026-11-08 light-sample.ps1; a W line is ~300 bytes)
-local SEND_MS = 250
+local SEND_MS = 125
 local TOD_DRIFT = 0.0004 -- ~35 game seconds. A 0.0009 offset visibly shifted fog at dawn.
 local OVERRIDE_TAG = "CoopSync"
 local FN = "/Game/Systems/Directors/BP_ToDDirector.BP_ToDDirector_C:"
@@ -102,7 +102,7 @@ local function snapshot()
     m:GetCurrentPrecipitation(pr) m:GetCurrentWetnessBuildup(we) m:GetCurrentWindSpeed(ws)
     local preset = p["Target TOD Preset"]
     local f = { string.format("%.5f", t["Returned Time Of Day"] or 0), (preset and preset:IsValid()) and short(preset) or "-" }
-    for i = 1, 7 do f[#f + 1] = string.format("%.3f", o[i][OUT[i]] or 0) end
+    for i = 1, 7 do f[#f + 1] = string.format("%.5f", o[i][OUT[i]] or 0) end
     f[#f + 1] = string.format("%.3f", pr.Percipitation or 0)
     f[#f + 1] = string.format("%.3f", we.CurrentWetnessBuildup or 0)
     f[#f + 1] = string.format("%.3f", ws.CurrentWindSpeed or 0)
@@ -113,7 +113,7 @@ local function snapshot()
             f[#f + 1] = string.format("%.5f,%.5f,%.5f,%.5f", c.R, c.G, c.B, c.A)
         end
     else
-        f[#f + 1], f[#f + 1] = "-", "-"
+        f[#f + 1], f[#f + 2] = "-", "-"
     end
     -- the north: random?, its pick's yaw, the yaw in use
     f[#f + 1] = string.format("%d,%.1f,%.1f", m.DataBlock_IsUsingRandomNorth and 1 or 0, m.DataBlock_PickedRandomNorth.Yaw,
@@ -170,10 +170,17 @@ end
 
 -- guest: a line from the host
 function M.apply(t)
+    if t[1] == "W" then
+        -- Compare sender stamps only within this session. A late snapshot must
+        -- not roll the sky or the host's world back after a transition.
+        local stamp = tonumber(t[2])
+        if stamp and st.lastWeather and stamp <= st.lastWeather then return end
+        st.lastWeather, hostWorld = stamp or st.lastWeather, t[19]
+    end
+    if garageApart() then return end
+    if hostWorld and hostWorld ~= "-" and hostWorld ~= worldName() then return end
     local m = manager()
     if not m then return end
-    if t[1] == "W" then hostWorld = t[19] end
-    if garageApart() then return end
     st.apart = nil
     if t[1] == "WE" then
         local cls = asset(t[3])
@@ -214,8 +221,6 @@ function M.apply(t)
         st.clouds = (st.clouds or 0) + 1
     end
     local rnd, pick, yaw = (t[17] or ""):match("^(%d),([-%d.]+),([-%d.]+)$")
-    -- (a line from another world - the host already in its next zone - leaves the north and the ARC map alone)
-    if t[19] and t[19] ~= "-" and t[19] ~= worldName() then st.applied = st.applied + 1 return end
     local before = m["Current North As Rotator"].Yaw
     if rnd and math.abs((before - tonumber(yaw) + 180) % 360 - 180) > 0.5 then
         m.DataBlock_IsUsingRandomNorth = rnd == "1"
