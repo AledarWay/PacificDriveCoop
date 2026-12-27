@@ -12,6 +12,15 @@ Quick 49/50 (revisit entered exit wait 5 s after import, chan-r043527). Sync 40/
 loot-live 15/15. Separate -Only nextzone x8 passed 184/184 without a new client dump.
 This supports the guard but cannot prove the exact property or rule out other crashes.
 
+## 2026-12-27 - scaled zone exits, alpha23 pending
+
+Revisit chan-r043527 entered exit wait 5 s after playing, near the arrival gate.
+The exact event was intermittent. A separate measurement found gate scale 4.41/10.07/5,
+so a 500 local-unit allowance covered up to 50.35 m. Use world cm and avoid active exits
+when relocating the guest. Revisit checks 4 m and 10 m on each axis at both visits.
+Quick 50/50 including revisit 13/13, gates 6/6 and nextzone 23/23. Monitor fog P90
+(5.2% on a focused run, 2% on Quick, threshold unchanged at 5%).
+
 ## 2026-12-26 - rear entry and Esc at session end, alpha23 pending
 
 Run -Only ghostseat,backseat,exit-seated,esc,esc-closed,esc-late. At 15 fps with 120,40,1

@@ -678,8 +678,7 @@ local function carInExit(ex, car, margin, previous)
         local transform = box:K2_GetComponentToWorld()
         local l = KML:InverseTransformLocation(transform, car:K2_GetActorLocation())
         local e = box:GetUnscaledBoxExtent()
-        local pad = margin or 0
-        inside = math.abs(l.X) <= e.X + pad and math.abs(l.Y) <= e.Y + pad and math.abs(l.Z) <= e.Z + pad
+        inside = Run.inExitBox(l, e, transform.Scale3D, margin or 0)
         if not inside and previous then
             inside = crossesExit(KML:InverseTransformLocation(transform, previous), l, e)
         end

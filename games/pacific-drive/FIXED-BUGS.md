@@ -17,6 +17,13 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-27 - excessive zone exit margin
+
+A guest near an entrance could accept a distant transition event. InverseTransformLocation
+returns local units. The event check now measures the excess along each axis in world cm.
+Revisit exercises the real gate scales, including a tenfold scale on Y. A specific wait
+after arrival prompted the investigation but could not be reproduced reliably.
+
 ## 2026-12-27 - guard guest inventory reads during import (suspected crash source)
 
 Guest A7E4DF92 faulted in UE4SS IsA while wrapping a property value. InventoryContainer was

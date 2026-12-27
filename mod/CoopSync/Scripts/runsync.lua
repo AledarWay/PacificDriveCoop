@@ -217,6 +217,13 @@ M.stats = M.stats or {}
 -- the twins of the two overlapping threw the host's car 65 m up, startflow late join) when it is further than NEAR_CM.
 -- The zone's split (S): different entrances on purpose - the guest keeps its own entrance and where it came in; the
 -- exits are the host's all the same (both leave by the same ways). ownCar: the guest's car (not a twin).
+-- InverseTransformLocation divides by scale. Distances beyond a gate face
+-- must be converted back to world centimetres before applying a car length.
+function M.inExitBox(l, e, scale, cm)
+    return (math.abs(l.X) - e.X) * math.abs(scale.X) <= cm
+       and (math.abs(l.Y) - e.Y) * math.abs(scale.Y) <= cm
+       and (math.abs(l.Z) - e.Z) * math.abs(scale.Z) <= cm
+end
 local NEAR_CM, CLASH_CM = 4000, 450
 -- A free place for the own car near at (owner's two-games test 2026-11-11: "the guest's car came in sideways on the
 -- road's guardrail"): each spot beside / ahead of / behind the entrance gets a car-sized box dropped from above
@@ -281,7 +288,7 @@ function M.freeSpot(car, at, clash)
         first = first or (not clash(spot) and spot) or nil
         if not g then notes[#notes + 1] = i .. ":no ground"
         elseif g > at.Z + 150 then notes[#notes + 1] = i .. ":roof" -- (a ceiling or a ledge, not the road)
-        elseif clash(spot) then notes[#notes + 1] = i .. ":host car"
+        elseif clash(spot) then notes[#notes + 1] = i .. ":blocked"
         else
             local t, nm = top(x, y, at.Z, at.Yaw)
             local across, along = slope(x, y)
@@ -340,6 +347,7 @@ function M.clearOfTwin(ownCar, twin)
     return string.format("%.1f m from the host's car: %s", math.sqrt((l.X - t.X) ^ 2 + (l.Y - t.Y) ^ 2) / 100, M.moveCar(ownCar, at, clash))
 end
 function M.applyGates(path, ownCar, keepCar, exitFlags)
+    exitFlags = exitFlags or {} -- early arrival also needs the host exit set for placement
     local data = readText(path)
     if not data then return "no gates file" end
     local byName = {}
@@ -357,7 +365,7 @@ function M.applyGates(path, ownCar, keepCar, exitFlags)
             local e = byName[t[2]]
             if e then
                 local en, ex = t[3] == "1", t[4] == "1"
-                if exitFlags then exitFlags[t[2]] = ex end
+                exitFlags[t[2]] = ex
                 local hen, hex = false, false
                 pcall(function() hen, hex = e.EntranceActive, e.ExitActive end)
                 -- (split: the guest's own entrance stays its entrance; the host's entrance is only closed if it is no exit)
@@ -388,7 +396,22 @@ function M.applyGates(path, ownCar, keepCar, exitFlags)
             tilted = math.abs(r.Roll) > TILT_DEG or math.abs(r.Pitch) > TILT_DEG
         end)
         if d > NEAR_CM or clash(l) or tilted then
-            local why = M.moveCar(ownCar, at, clash)
+            -- A clear road can still be an exit trigger. Avoid parking the guest
+            -- within a car length of one when relocating to the host's entrance.
+            local function blocked(p)
+                if clash(p) then return true end
+                for name, gate in pairs(byName) do
+                    if exitFlags[name] then
+                        local box = gate.Collision_Exit
+                        local t = box:K2_GetComponentToWorld()
+                        local mathLib = SFO("/Script/Engine.Default__KismetMathLibrary")
+                        local l = mathLib:InverseTransformLocation(t, p)
+                        if M.inExitBox(l, box:GetUnscaledBoxExtent(), t.Scale3D, 500) then return true end
+                    end
+                end
+                return false
+            end
+            local why = M.moveCar(ownCar, at, blocked)
             moved = string.format("car moved %.0f m to the host's %s%s (%s)", d / 100, arrive and "entrance" or "car", tilted and ", was tilted" or "", why)
             M.stats.carMoved = (M.stats.carMoved or 0) + 1
         end

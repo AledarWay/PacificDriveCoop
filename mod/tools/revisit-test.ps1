@@ -66,6 +66,33 @@ function Trip([string]$label) {
     $h = WaitFor $hchan { param($s) $s.state -eq 'hosting' } 240
     $c = WaitFor $cchan { param($s) $s.state -eq 'playing' } 480
     Check "${label}: the guest is on the host's map and syncs" ($c.state -eq 'playing' -and $c.world -eq $h.world) "guest: $($c.raw) | host: $($h.raw)"
+    # Keep gate geometry in reports for accidental transitions after arrival.
+    $arrival = Send $cd @'
+local run = dofile("C:/PacificDriveCoop/mod/CoopSync/Scripts/runsync.lua")
+local count = 0
+local car = FindFirstOf("BP_CarManager_C").NewCarActor
+local p = car:K2_GetActorLocation()
+local out = {string.format("car %.0f,%.0f", p.X, p.Y)}
+for _, gate in ipairs(FindAllOf("BP_LevelTransition_EnterExit_C") or {}) do
+    local box = gate.Collision_Exit
+    local t = box:K2_GetComponentToWorld()
+    local l = StaticFindObject("/Script/Engine.Default__KismetMathLibrary"):InverseTransformLocation(t, p)
+    local e = box:GetUnscaledBoxExtent()
+    for _, axis in ipairs({"X","Y","Z"}) do
+        local q = {X=0,Y=0,Z=0}
+        local scale = math.abs(t.Scale3D[axis])
+        q[axis] = e[axis] + 400 / scale
+        assert(run.inExitBox(q, e, t.Scale3D, 500))
+        q[axis] = -e[axis] - 1000 / scale
+        assert(not run.inExitBox(q, e, t.Scale3D, 500))
+        count = count + 1
+    end
+    out[#out+1] = string.format("%s active=%s local %.0f,%.0f,%.0f bounds %.0f,%.0f,%.0f scale %.2f,%.2f,%.2f",
+        gate:GetFName():ToString(), tostring(gate.ExitActive), l.X,l.Y,l.Z,e.X,e.Y,e.Z,t.Scale3D.X,t.Scale3D.Y,t.Scale3D.Z)
+end
+return "axes=" .. count .. " " .. table.concat(out, " | ")
+'@
+    Check "${label}: exit margin includes 4 m and excludes 10 m on each axis" ($arrival -match 'axes=[1-9]') $arrival
     $script:world = $h.world
 }
 Trip "first visit"
