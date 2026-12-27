@@ -10,6 +10,7 @@ Pause menu:
 - Leaving co-op with the menu open restores solo pause even if a late unpause occurs.
 
 World sync:
+- Added a safeguard against a possible guest crash when checking loot during zone changes.
 - Short pushes on nearby Tourists are less likely to go unnoticed by the other player.
 - Moving anomalies use the sender's timing and correct drift after stopping.
 - An active partner can become visible again without changing their pose.

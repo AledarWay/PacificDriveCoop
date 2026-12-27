@@ -293,10 +293,10 @@ end
 local function isTemplate(a) return a:IsA(StaticFindObject("/Script/PenDriverPro.LootableTemplate")) end
 local trunkState -- (below: serialize)
 local function lootableContainer(a)
-    local ok, c = pcall(function() return a.InventoryContainer end)
-    if ok and c and c:IsValid() and c:IsA(StaticFindObject("/Script/PenDriverInventory.ItemContainer")) then return c end
-    return nil
+    -- UE4SS can fault inside the property getter before pcall or IsValid can help.
+    return CoopNative_InventoryContainer(a:GetAddress())
 end
+M.lootableContainer = lootableContainer
 
 local function isItemActor(a) return a:IsA(StaticFindObject("/Script/PenDriverInventory.ItemActorManifestation")) end
 M.isItemActor = isItemActor

@@ -17,6 +17,14 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-27 - guard guest inventory reads during import (suspected crash source)
+
+Guest A7E4DF92 faulted in UE4SS IsA while wrapping a property value. InventoryContainer was
+on the exception thread's stack in this dump and seven older ones. Lua pcall cannot catch
+a native access violation. Both loot comparison and host transfers now use the same native
+getter, checking the property representation, object array entry, class and ItemContainer
+type before wrapping. The dump does not identify a Lua line. Keep tracking other signatures.
+
 ## 2026-12-26 - duplicate rear opening on partner entry
 
 The guest sent DR 3 open twice, 82 ms apart in the archived run. The old single read caught

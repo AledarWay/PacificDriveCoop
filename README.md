@@ -156,7 +156,8 @@ entry, note whether the door highlighted and which player last drove the car.
 ## Known issues
 
 - The guest's game can crash now and then while entering the host's zone or following the host to the next zone.
-  It was seen twice in about 150 test runs. If it happens to you, please send the reports.
+  The latest build checks inventory references during loading. Update both the Lua scripts and
+  CoopNative together on both PCs. If a crash recurs, please send the reports.
 - The computer screen's overall status text and clock in the other player's car still show your own car's.
 - In drive with the engine on, a car left alone creeps away. This is the game's own behaviour.
 - When you take the other car's wheel, the mod waits briefly for the seat and doors to settle.

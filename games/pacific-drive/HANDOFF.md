@@ -3,6 +3,15 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-27 - guest inventory guard, alpha23 pending
+
+A7E4DF92, chan-n210359, Wilderness_Rocky_07. InventoryContainer occurs at offset 4248
+in the exception thread stack and 4200-4232 in seven Dec 14 dumps with auto_construct_object.
+Use matching main.dll and Lua. Check GUObjectArray and class before wrapping the value.
+Quick 49/50 (revisit entered exit wait 5 s after import, chan-r043527). Sync 40/40 containers,
+loot-live 15/15. Separate -Only nextzone x8 passed 184/184 without a new client dump.
+This supports the guard but cannot prove the exact property or rule out other crashes.
+
 ## 2026-12-26 - rear entry and Esc at session end, alpha23 pending
 
 Run -Only ghostseat,backseat,exit-seated,esc,esc-closed,esc-late. At 15 fps with 120,40,1

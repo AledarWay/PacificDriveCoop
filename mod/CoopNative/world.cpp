@@ -566,6 +566,39 @@ namespace
         return 1;
     }
     // CoopNative_Get(handle) -> object or nil (nil once it is destroyed, unreachable or pending kill)
+    // A7E4DF92: UE4SS wraps the property value with IsA before Lua can check IsValid.
+    // Even live() reads InternalIndex, so keep the fault boundary around the candidate only.
+    bool valid_container(UObject* candidate, UClass* expected)
+    {
+        __try {
+            return live(candidate) && live(candidate->GetClassPrivate()) && candidate->IsA(expected);
+        } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) {
+            return false;
+        }
+    }
+
+    int lua_inventory_container(const LuaMadeSimple::Lua& lua)
+    {
+        auto actor = reinterpret_cast<UObject*>(lua.get_integer()); // current game-thread call only
+        if (usable_actor(actor))
+        {
+            auto prop = actor->GetClassPrivate()->FindProperty(FName(STR("InventoryContainer"), FNAME_Find));
+            if (prop && prop->GetElementSize() == sizeof(UObject*) &&
+                prop->GetClass().GetFName() == FName(STR("ObjectProperty"), FNAME_Find))
+            {
+                auto value = ptr_at(actor, prop->GetOffset_Internal());
+                auto expected = UObjectGlobals::StaticFindObject<UClass*>(nullptr, nullptr, STR("/Script/PenDriverInventory.ItemContainer"));
+                if (live(expected) && valid_container(value, expected))
+                {
+                    LuaType::auto_construct_object(lua, value);
+                    return 1;
+                }
+            }
+        }
+        lua.set_nil();
+        return 1;
+    }
+
     int lua_get(const LuaMadeSimple::Lua& lua)
     {
         UObject* o = weak_get(lua.get_integer());
@@ -587,6 +620,7 @@ void register_all(const LuaMadeSimple::Lua& lua)
     lua.register_function("CoopNative_OuterMap", lua_outer_map);
     lua.register_function("CoopNative_ParentMap", lua_parent_map);
     lua.register_function("CoopNative_RefPath", lua_ref_path);
+    lua.register_function("CoopNative_InventoryContainer", lua_inventory_container);
     lua.register_function("CoopNative_Get", lua_get);
     lua.register_function("CoopNative_FindPath", lua_find_path);
     lua.register_function("CoopNative_HasPath", lua_has_path);

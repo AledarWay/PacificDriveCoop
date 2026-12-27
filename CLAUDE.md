@@ -183,6 +183,7 @@ Each test script starts two headless game instances (`start-zone.ps1`, `-Tag hos
 - Never call `ExecuteWithDelay` or `LoopAsync` — their callbacks run on the mod's async thread and race the game thread's Lua registry (confirmed heap crash). Use `CoopSyncAfter` / `Dev.after` instead.
 - Never register a hook outside `hooks.lua` / `CoopSyncHook`. A `RegisterHook` on a missing path raises a C++ error; even caught by pcall it degrades the Lua state, and repeated it crashes the game later.
 - Never use `RegisterKeyBind` — its callback runs on UE4SS's thread and causes the same race. Keys are polled via `CoopNative_KeyDown` in `hooks.lua`.
+- Read lootable inventory through `Loot.lootableContainer` with the matching CoopNative DLL. Direct Lua property access can crash inside UE4SS before Lua receives the object.
 - Never keep a Lua UObject reference across frames — the game can GC it. Use paths or `CoopNative_WeakNew` / `CoopNative_WeakValid`.
 - Never key registries by object address — a new object can appear at an old address (a fresh car spawning where the old one was).
 - Never trust object paths across world transitions — the same name reappears on a second visit.

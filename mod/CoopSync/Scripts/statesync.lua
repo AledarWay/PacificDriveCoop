@@ -470,7 +470,7 @@ local function hostHandle(t)
             local socket, n = t[5]:match("^(.*)#(%d+)$")
             c = socket and Loot.subContainer(a, socket, n)
         else
-            pcall(function() c = a.InventoryContainer end)
+            c = Loot.lootableContainer(a)
         end
         if not (c and c:IsValid()) then
             count("req_" .. op .. "_nocontainer")

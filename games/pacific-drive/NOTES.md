@@ -5245,3 +5245,12 @@ Quick 48/50. carswitch simulated hinge repair 32 vs 30, unchanged retry 150/150.
 nextzone guest crash A7E4DF92 21:09:05, chan-n210359, Wilderness_Rocky_07, last logged import
 phase decide. UE4SS IsA -> auto_construct_object -> handle_unreal_property_value, read 0x13.
 No exact Lua caller established. Unchanged retry 23/23, crash remains open.
+
+## 2026-12-27 - guest inventory guard, alpha23 pending
+
+A7E4DF92, chan-n210359, Wilderness_Rocky_07. InventoryContainer occurs at offset 4248
+in the exception thread stack and 4200-4232 in seven Dec 14 dumps with auto_construct_object.
+Use matching main.dll and Lua. Check GUObjectArray and class before wrapping the value.
+Quick 49/50 (revisit entered exit wait 5 s after import, chan-r043527). Sync 40/40 containers,
+loot-live 15/15. Separate -Only nextzone x8 passed 184/184 without a new client dump.
+This supports the guard but cannot prove the exact property or rule out other crashes.
