@@ -178,11 +178,14 @@ Check "both copies stopped" (($h -split ' ')[1] -eq 'idle' -and ($g -split ' ')[
 # copy: its body's tilt from its rest pose over the next 1.5 s. (Its tilt fuse held off for 7 s: something re-armed it
 # mid-sway - armed for 1 s of it, 2026-11-10 - and a run's pushed mine went off instead, req_TS=0)
 $near = @"
-local far = FAR_FROM and CoopSync.deref(CoopSyncMap[FAR_FROM])
+local far = FAR_FROM ~= '' and CoopSync.deref(CoopSyncMap[FAR_FROM])
 local fl = far and far:K2_GetActorLocation()
-for key, path in pairs(CoopSyncMap or {}) do
-    local a = CoopSync.deref(path)
-    if a and CoopSync.clsName(a) == 'BP_Hazard_Landmine_C' and not CoopSync.inPool(a) and key ~= FAR_FROM then
+local keys = {}
+for key in pairs(CoopSyncMap or {}) do keys[#keys+1] = key end
+table.sort(keys)
+for _, key in ipairs(keys) do
+    local a = not SW_SKIP[key] and CoopSync.deref(CoopSyncMap[key])
+    if CoopSync.alive(a) and CoopSync.clsName(a) == 'BP_Hazard_Landmine_C' and not CoopSync.inPool(a) and key ~= FAR_FROM then
         local l = a:K2_GetActorLocation()
         local alone = true -- (one in a heap set its neighbours off)
         for _, b in ipairs(FindAllOf('BP_Hazard_Landmine_C') or {}) do
@@ -197,13 +200,27 @@ function Spin($dir, $k) {
     Send $dir "local a = CoopSync.deref(CoopSyncMap and CoopSyncMap['$k'] or '$k') local l = a:K2_GetActorLocation() local car = FindFirstOf('BP_CarManager_C').NewCarActor car:K2_SetActorLocationAndRotation({ X = l.X - 2000, Y = l.Y, Z = l.Z + 300 }, { Pitch = 0, Yaw = 0, Roll = 0 }, false, {}, true) car.RootComponent:SetPhysicsLinearVelocity({ X = 0, Y = 0, Z = 0 }, false, FName('None')) local path = CoopSync.ref(a) local handle = CoopNative_RefPath(path) local T = CoopSyncTour or {} local function fuseOff(a) a.PreventExplodeOnAngle = true if T.fuse then T.fuse[path] = nil end end fuseOff(a) local fn = 0 local fh fh = LoopInGameThreadWithDelay(100, function() fn = fn + 1 local a = CoopNative_Get(handle) if fn > 70 or not a then CancelDelayedAction(fh) return end pcall(fuseOff, a) end) Dev.after(1500, function() local a = CoopNative_Get(handle) if not a then return end fuseOff(a) SW_INLIST = 'no' for _, x in ipairs(T.list or {}) do if x == path then SW_INLIST = 'yes' end end SW_INNEAR = 'no' for _, x in ipairs(T.near or {}) do if x == path then SW_INNEAR = 'yes' end end local b = a.Body b:AddImpulseAtLocation({ X = 300 * b:GetMass(), Y = 0, Z = 0 }, a.TipScene:K2_GetComponentLocation(), FName('None')) end) return 'pushed'"
 }
 $tilt = "local a = CoopSync.deref(CoopSyncMap and CoopSyncMap['KEY'] or 'KEY') local handle = CoopNative_RefPath(CoopSync.ref(a)) local r = a.Body:K2_GetComponentRotation() local r0 = {Pitch=r.Pitch,Roll=r.Roll} SW_MAX = 0 SW_W = 0 SW_ARMED = 0 SW_GONE = nil local n = 0 local h h = LoopInGameThreadWithDelay(50, function() n = n + 1 local a = CoopNative_Get(handle) if n > 120 or not a then if not a then SW_GONE = n * 50 end CancelDelayedAction(h) return end local r = a.Body:K2_GetComponentRotation() SW_MAX = math.max(SW_MAX, math.abs(r.Pitch - r0.Pitch) + math.abs(r.Roll - r0.Roll)) pcall(function() local w = a.Body:GetPhysicsAngularVelocityInDegrees(FName('None')) SW_W = math.max(SW_W or 0, math.sqrt(w.X ^ 2 + w.Y ^ 2 + w.Z ^ 2)) end) pcall(function() if not a.PreventExplodeOnAngle then SW_ARMED = (SW_ARMED or 0) + 1 end end) end) return 'watching'"
-$k1 = Send $cd "FAR_FROM = nil $near"
+# The guest map can still contain a Tourist already removed on the host.
+# Pick a live pair before scheduling any impulse. Never retry a delivered push.
+function SelectTourist([string]$far) {
+    $exclude = ''
+    for ($i = 0; $i -lt 8; $i++) {
+        $key = Send $cd "SW_SKIP = {$exclude} FAR_FROM = '$far' $near"
+        if ($key -notmatch '^/Game/') { throw "No mapped Tourist: $key" }
+        $live = Send $hd "local a = CoopSync.deref('$key') return tostring(CoopSync.alive(a) and not CoopSync.inPool(a) and CoopSync.clsName(a) == 'BP_Hazard_Landmine_C')"
+        if ($live -eq 'true') { return $key }
+        if ($live -ne 'false') { throw "Host Tourist probe: $live" }
+        $exclude += "['$key']=true,"
+    }
+    throw "No live Tourist pair"
+}
+$k1 = SelectTourist ''
 "  host spins $k1`: " + (Spin $hd $k1) + " | guest " + (Send $cd $tilt.Replace('KEY', $k1))
 Start-Sleep 7
 $gMax = Send $cd "return string.format('%.1f', SW_MAX or -1)"
 $cr = Send $cd "return CoopSyncState.report()"
 Check "the host's sway reached the guest's copy" ([double]$gMax -gt 3 -and (Stat $cr 'ap_TS') -ge 1) "guest body tilted $gMax deg; guest ap_TS=$(Stat $cr 'ap_TS') TS_already=$(Stat $cr 'ap_TS_already')"
-$k2 = Send $cd "FAR_FROM = '$k1' $near"
+$k2 = SelectTourist $k1
 "  guest spins $k2`: " + (Spin $cd $k2) + " | host " + (Send $hd $tilt.Replace('KEY', $k2)) + " | guest " + (Send $cd $tilt.Replace('KEY', $k2).Replace('SW_MAX', 'SW2_MAX'))
 Start-Sleep 7
 $hMax = Send $hd "return string.format('%.1f', SW_MAX or -1)"

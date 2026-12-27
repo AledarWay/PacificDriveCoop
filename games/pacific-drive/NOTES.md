@@ -5271,3 +5271,9 @@ before applying time, preset or fog. Run tools/lua/lua54.exe mod/tools/weather-p
 Quick 48/50, range and startflow passed on retry. Six nextzone runs including Quick
 passed paired lighting checks, 308 samples. Worst per-run P90 fog 2.7%, sun 0.6%.
 Check dawn and changing fog over Steam. Local samples do not measure display settings.
+
+## 2026-12-27 - gate and Tourist test setup
+
+Read garage state and gate counters from one status line. Check both actors before a
+Tourist push. Quick 49/50 (entry-spin Steam initialization aborted). At 15 fps with
+120,40,1 range 12/12, startflow 30/30, entry-spin 5/5.

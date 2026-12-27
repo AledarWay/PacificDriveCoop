@@ -78,7 +78,10 @@ function TravelCheck($when, [int]$n) {
     $menu = Send $cd "local v = 0 for _, w in ipairs(FindAllOf('UMG_PlayerMenu_Main_C') or {}) do pcall(function() if w:IsInViewport() and w:IsVisible() then v = v + 1 end end) end return 'menus=' .. v"
     Check "${when}: no junction map open on the guest" ($menu -match 'menus=0') "$menu exitmap=$($cs.exitmap)"
 }
-function Gate($chan) { $g = (Status $chan).gate; if ($g) { $p = $g -split '/'; @{ closed = [int]$p[0]; opened = [int]$p[1]; taken = [int]$p[2] } } else { @{ closed = 0; opened = 0; taken = 0 } } }
+function Gate($chan) { GateSnapshot (Status $chan) }
+# Check the gate counters and game state from one status line. The writer
+# can truncate the file between two reads.
+function GateSnapshot($snapshot) { $g = $snapshot.gate; if ($g) { $p = $g -split '/'; @{ closed = [int]$p[0]; opened = [int]$p[1]; taken = [int]$p[2] } } else { @{ closed = 0; opened = 0; taken = 0 } } }
 $script:pass = 0; $script:fail = 0
 function Check($name, [bool]$ok, $detail) {
     if ($ok) { $script:pass++ } else { $script:fail++ }
@@ -119,15 +122,15 @@ Check "in the garage the host's puppet of the seated guest sits" ($h.anim -eq 's
 Start-Sleep 3
 "  guest: " + (Send $cd $driveOut)
 Start-Sleep 8
-$c = Status $cchan; $g = Gate $cchan
+$c = WaitFor $cchan { param($s) $s.gate -and $s.gstate } 6; $g = GateSnapshot $c
 Check "the guest's exit is shut while the host is home: driving into it does nothing" ($c.gstate -eq '4' -and $g.taken -eq 0 -and $c.state -eq 'garage') "gate closed/opened/taken=$($c.gate) | $($c.raw)"
 Send $hd 'StaticFindObject("/Game/Systems/ScriptingLibraries/BFL_ProgressionHelpers.Default__BFL_ProgressionHelpers_C"):TravelToNextLeg(FindFirstOf("PlayerController"))' | Out-Null
 & "$t\wait-state.ps1" -State 5 -Dir $hd -TimeoutSec 240 | Select-Object -Last 1 | ForEach-Object { "  host: $_" }
-$c = WaitFor $cchan { param($s) (Gate $cchan).opened -ge 1 } 60
-Check "the host's departure opens the guest's exit (and nothing travels by itself)" ((Gate $cchan).opened -ge 1 -and $c.gstate -eq '4') "gate=$($c.gate) | $($c.raw)"
+$c = WaitFor $cchan { param($s) (GateSnapshot $s).opened -ge 1 } 60
+Check "the host's departure opens the guest's exit (and nothing travels by itself)" ((GateSnapshot $c).opened -ge 1 -and $c.gstate -eq '4') "gate=$($c.gate) | $($c.raw)"
 "  guest: " + (Send $cd $driveOut)
-$c = WaitFor $cchan { param($s) (Gate $cchan).taken -ge 1 } 30
-Check "driving out through it takes the guest to the host (no junction pick)" ((Gate $cchan).taken -ge 1) "gate=$($c.gate) | $($c.raw)"
+$c = WaitFor $cchan { param($s) (GateSnapshot $s).taken -ge 1 } 30
+Check "driving out through it takes the guest to the host (no junction pick)" ((GateSnapshot $c).taken -ge 1) "gate=$($c.gate) | $($c.raw)"
 # (owner, alpha 16: the guest waited on the map screen until the host's zone had settled - minutes on a slow PC):
 # the host publishes the map on arrival, the guest travels while the host's zone still generates
 $t0 = Get-Date; $guestIn = $null; $hostUp = $null
@@ -169,13 +172,13 @@ if ($NetExe) {
 } else { NetCtl $cchan 'leave'; Start-Sleep 5 }
 Start-Sleep 3; NetCtl $cchan 'join 1'
 $opened = (Gate $cchan).opened
-$c = WaitFor $cchan { param($s) (Gate $cchan).opened -gt $opened } 60
-Check "back in the lobby, the run member's exit opens" ((Gate $cchan).opened -gt $opened) "gate=$($c.gate) | $($c.raw)"
+$c = WaitFor $cchan { param($s) (GateSnapshot $s).opened -gt $opened } 60
+Check "back in the lobby, the run member's exit opens" ((GateSnapshot $c).opened -gt $opened) "gate=$($c.gate) | $($c.raw)"
 $taken = (Gate $cchan).taken
 for ($i = 0; $i -lt 6 -and (Gate $cchan).taken -le $taken; $i++) {
     # (right after the trip home the game may still be placing the car: drive again when it did not count)
     "  guest: " + (Send $cd $driveOut)
-    $c = WaitFor $cchan { param($s) (Gate $cchan).taken -gt $taken } 15
+    $c = WaitFor $cchan { param($s) (GateSnapshot $s).taken -gt $taken } 15
 }
 $c = WaitFor $cchan { param($s) $s.state -eq 'playing' } 480
 $h = Status $hchan
