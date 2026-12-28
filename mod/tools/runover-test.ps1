@@ -46,6 +46,34 @@ Start-Sleep 2
 # Keep the driver's view of the guest away from the lid during opening.
 "  guest clear: " + (Send $cd $inFront)
 Start-Sleep 2
+# Sample both physical meshes across the open, placement and close.
+$traceLid = @'
+local T = CoopPlayers.twinModule()
+local car = T.ownCar()
+if REMOTE then
+    for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do
+        if c:IsValid() and T.isTwin(c) then car = c break end
+    end
+end
+local ref = CoopNative_RefPath(CoopSync.ref(car))
+LID_LOG, LID_STOP, LID_DRIFT, LID_UP = {}, false, false, false
+local last, h
+h = LoopInGameThreadWithDelay(100, function()
+    local c = CoopNative_Get(ref)
+    if not c or LID_STOP then CancelDelayedAction(h) return end
+    local d = T.door(c, 5)
+    if not d then return end
+    local o = {}
+    StaticFindObject('/Script/Engine.Default__KismetSystemLibrary'):GetComponentBounds(d.MainMesh, o, {}, {})
+    local z = math.floor((o.Z - c:K2_GetActorLocation().Z)/5+0.5)*5
+    local s = string.format('%d%s/%s',z,T.doorOpen(c,5) and 's' or 'k',d:GetFName():ToString():sub(-4))
+    if REMOTE and z >= 90 then LID_UP = true end
+    if REMOTE and LID_UP and (z < 75 or T.doorOpen(c,5)) then LID_DRIFT = true end
+    if last ~= s then LID_LOG[#LID_LOG+1] = CoopPlayers.nowMs()%100000 .. '=' .. s last=s end
+end)
+return 'tracking'
+'@
+"  tracking: " + (Send $hd $traceLid.Replace('REMOTE','false')) + " / " + (Send $cd $traceLid.Replace('REMOTE','true'))
 $beforeOpen = Send $cd "return CoopPlayers.runOverInfo()"
 "  host: " + (Send $hd "local T = CoopPlayers.twinModule() T.door(T.ownCar(), 5):AttemptOpen() return 'trunk open'")
 Start-Sleep 3
@@ -56,11 +84,8 @@ $probe = $placeGuest.Substring(0, $placeGuest.IndexOf('p:K2_SetActorLocation')) 
 for ($attempt = 0; $attempt -lt 3; $attempt++) {
     $placed = Send $cd $placeGuest
     "  guest: $placed"
-    if ($placed -eq 'lid low' -and $attempt -lt 2) {
-        "  host reopen: " + (Send $hd "local T = CoopPlayers.twinModule() T.door(T.ownCar(), 5):AttemptOpen() return 'opening'")
-        Start-Sleep 3
-        continue
-    }
+    # Never reopen the lid to hide a premature close.
+    if ($placed -eq 'lid low') { Start-Sleep 1 }
     Start-Sleep -Milliseconds 500
     $position = Send $cd $probe
     $ready = $position -match '^inside=true'
@@ -69,12 +94,18 @@ for ($attempt = 0; $attempt -lt 3; $attempt++) {
 Check "guest head is under the open lid before closing" $ready $position
 $gAt = "local p = FindFirstOf('PlayerController').Pawn local l = p:K2_GetActorLocation() local v = p:GetVelocity() return string.format('%.0f,%.0f,%.0f v=%.0f,%.0f,%.0f', l.X, l.Y, l.Z, v.X, v.Y, v.Z)"
 "  guest right after: " + (Send $cd $gAt)
+Start-Sleep 3
+$held = Send $cd "return tostring(LID_UP and not LID_DRIFT)"
+Check "owner-opened lid stays up without starting guest physics" ($held -eq 'true') $held
 $l0 = Send $cd "return CoopPlayers.runOverInfo()"
 Check "opening the lid did not register a closing hit" ((Stat $l0 'lid_hits') -eq (Stat $beforeOpen 'lid_hits')) "guest: $l0"
 "  guest before the shut: " + (Send $cd $gAt) + " | $l0 | now " + (Send $cd "return CoopPlayers.nowMs()")
 "  host: " + (Send $hd "local T = CoopPlayers.twinModule() T.door(T.ownCar(), 5):AttemptShut() return 'trunk shut'")
 Start-Sleep 3
 $l1 = Send $cd "return CoopPlayers.runOverInfo()"
+$finishLid = "LID_STOP=true return table.concat(LID_LOG,' ')"
+"  host heights: " + (Send $hd $finishLid)
+"  guest heights: " + (Send $cd $finishLid)
 "  guest after shut: " + (Send $cd $gAt)
 Check "the lid hit the guest's head (hurt, pushed back)" ((Stat $l1 'lid_hits') -gt (Stat $l0 'lid_hits') -and $l1 -match 'last_lid_hit=ok') "guest: $l1"
 

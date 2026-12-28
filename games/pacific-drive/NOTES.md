@@ -5285,3 +5285,11 @@ Only the twin ZoneTime widget tick is disabled. cars passed 40/40 twice, includi
 04:17 and a marked guest status, host own unchanged. Confirm rendered colors and
 clock movement on two PCs. Quick 49/50, runover lid low after placement (local/sky-lid.log),
 10/10 on retry. Across eight nextzone lighting runs worst P90 fog 2.7%, sun 1.2%.
+
+## 2026-12-28 - owner-opened trunk, alpha23 pending
+
+In two of three baseline traces the twin started local physics as the guest approached
+an already open lid. Leave D5 on the owner's pose. Preserve direct taps and recheck
+side-door simulation after AttemptOpen. Clear pending door actions on sync restart.
+Quick 49/50 (seat-measure). Both normal and 15 fps 120,40,1 passed runover 11/11,
+trunk 9/9 and cars 42/42. Verify real two-PC closing with guest underneath.

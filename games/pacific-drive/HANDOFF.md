@@ -1,7 +1,15 @@
-# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-26)
+# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-28)
 
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
+
+## 2026-12-28 - owner-opened trunk, alpha23 pending
+
+In two of three baseline traces the twin started local physics as the guest approached
+an already open lid. Leave D5 on the owner's pose. Preserve direct taps and recheck
+side-door simulation after AttemptOpen. Clear pending door actions on sync restart.
+Quick 49/50 (seat-measure). Both normal and 15 fps 120,40,1 passed runover 11/11,
+trunk 9/9 and cars 42/42. Verify real two-PC closing with guest underneath.
 
 ## 2026-12-27 - sky sync, alpha23 pending
 

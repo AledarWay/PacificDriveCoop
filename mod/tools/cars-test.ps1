@@ -255,12 +255,19 @@ Check "it walked out with the game's animation (over 3+ samples, no jump over 25
 $d1 = Door $hd 5
 Check "the guest's tap opened the host's trunk" ($d1.own_open -eq 'true') $d1.raw
 "  guest own doors open: " + (Send $cd $ownDoors)
+foreach ($opener in 'guest','owner') {
+if ($opener -eq 'owner') {
+"  owner opens: " + (Send $hd "local T=CoopPlayers.twinModule() return T.setDoor(T.ownCar(),5,'open')")
+Start-Sleep 3
+Check "owner reopened the trunk for the guest" ((Door $hd 5).own_open -eq 'true') "before guest E"
+}
 "  guest aims at the open lid: " + (Send $cd "$(Twin) local h = T.door(tw, 5).MainMesh:K2_GetComponentLocation() local c = { X = h.X, Y = h.Y, Z = h.Z + 50 } local yaw = math.rad(tw:K2_GetActorRotation().Yaw) local pc = FindFirstOf('PlayerController') pc.Pawn:K2_SetActorLocation({ X = c.X - math.cos(yaw) * 200, Y = c.Y - math.sin(yaw) * 200, Z = c.Z - 40 }, false, {}, true) local e = pc.PlayerCameraManager:GetCameraLocation() local d = { X = c.X - e.X, Y = c.Y - e.Y, Z = c.Z - e.Z } pc:SetControlRotation({ Pitch = math.deg(math.atan(d.Z, math.sqrt(d.X * d.X + d.Y * d.Y))), Yaw = math.deg(math.atan(d.Y, d.X)), Roll = 0 }) return 'aimed'")
 Start-Sleep 1
 "  guest before E: " + (Send $cd "local h = FindFirstOf('BP_HighlightManager_C').CurrentHighlight return (h and h:IsValid() and (h:GetFName():ToString() .. '@' .. h:GetOwner():GetClass():GetFName():ToString()) or 'none') .. ' ' .. (CoopPlayers.nativeInfo():match('aimed=%S+') or '') .. ' ' .. (CoopPlayers.nativeInfo():match('doors_local=%S*') or '')")
 "  guest: " + (Press $cd); Start-Sleep 3
 $d2 = Door $hd 5
-Check "the guest's E at the open lid shut it" ($d2.own_open -eq 'false') "$($d2.raw) | door lines - guest: $(Send $cd 'return CoopPlayers.doorLog()')"
+Check "the guest's E shut the lid opened by $opener" ($d2.own_open -eq 'false') "$($d2.raw) | door lines - guest: $(Send $cd 'return CoopPlayers.doorLog()')"
+}
 # (the twin's slot spots ran the game's own door handlers on the car manager: the guest's OWN doors opened far away)
 # (native cars: the manager holds the context car's flags - the guest stands by the host's car: its own car's kept
 # aside; they follow its doors within ~3 s of the last E)

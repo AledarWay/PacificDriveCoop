@@ -17,6 +17,13 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-28 - independent trunk hinge on approach
+
+The twin could start a second hinge simulation on a posed open lid merely by entering
+the guest's interaction context. Keep it posed until a local action. The original low
+lid was intermittent. Check runover heights (s simulated, k kinematic) and the two
+closing sequences in cars. The runover test no longer reopens a dropped lid.
+
 ## 2026-12-27 - partner computer showed local status and time
 
 The twin used the local UMG_ZoneTime tick and OverallText. Copy both readings from the

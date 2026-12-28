@@ -1033,7 +1033,10 @@ function TD.twinDoorReconcile(tw)
         local ownerOpen = TD.ownerDoorOpen(n)
         if ownerOpen then TD.ownerOpenSince[n] = TD.ownerOpenSince[n] or now else TD.ownerOpenSince[n] = nil end
         ownerOpen = ownerOpen and now - TD.ownerOpenSince[n] >= TD.OWNER_OPEN_MS
-        if n < 6 and not sim and ownerOpen and now - (TD.doorShutHere[n] or -1e9) > TD.DOOR_LOCAL_MS then
+        -- Keep a mirrored trunk on the owner's pose. Starting a second hinge
+        -- when the guest approaches lets it swing independently above the pawn.
+        -- A real local press still goes through the normal interaction path.
+        if n < 5 and not sim and ownerOpen and now - (TD.doorShutHere[n] or -1e9) > TD.DOOR_LOCAL_MS then
             local d = Twin.door(tw, n)
             if d then
                 -- (the flag first back to shut: it follows the pose, and a door "open" by its flag does not open)
@@ -1043,7 +1046,8 @@ function TD.twinDoorReconcile(tw)
                 if cur and cur:IsValid() and cur:GetAddress() == tw:GetAddress() then
                     for k, dn in pairs(DOOR_OF_ENUM) do if dn == n then pcall(function() m:SetDoorState(k, false) end) end end
                     pcall(function() d:AttemptOpen() end)
-                    TD.openedForOwner[n] = true
+                    sim = Twin.doorOpen(tw, n)
+                    TD.openedForOwner[n] = sim or nil
                     TD.doorShutHere[n] = now
                     st.twinDoorsOpenedHere = (st.twinDoorsOpenedHere or 0) + 1
                 end
@@ -5080,6 +5084,11 @@ function M.start(syncModule, r, channelDir, opts)
     Ghost.init(Sync)
     Twin = dofile(Sync.DIR .. "twincar.lua")
     Twin.init(Sync, Ghost)
+    -- The module has fresh door poses even on a restart in the same map.
+    -- Never replay a pending press or reuse another car's close timers.
+    TD.shutPress, TD.doorPress, TD.shutSentMs, TD.reconcileAt = nil, nil, {}, nil
+    TD.doorLocalSince, TD.doorShutTried, TD.openedForOwner = {}, {}, {}
+    TD.doorSimPrev, TD.doorShutHere, TD.ownerOpenSince = {}, {}, {}
     -- native cars (nativecar.lua, 2026-10-30): the default; CoopSyncNative = false runs the old twin interactions (muted
     -- handlers, the mod's entry / exit, remote pedals)
     TD.native = CoopSyncNative ~= false and (role == "host" or ownCar) -- (the old guest mode, no own cars: as it was)

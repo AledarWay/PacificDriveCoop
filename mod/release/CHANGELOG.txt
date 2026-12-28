@@ -10,6 +10,8 @@ Pause menu:
 - Leaving co-op with the menu open restores solo pause even if a late unpause occurs.
 
 World sync:
+- Approaching the other car's open trunk no longer starts a second lid simulation.
+- Pending door presses and closure timers are cleared when sync restarts.
 - Lighting and fog follow faster changes. Guests ignore stale weather and snapshots from other zones.
 - The partner car's computer now shows its owner's time and status text in their language.
 - Corrected the guest's exit detection distance at scaled gates and avoided active exits
