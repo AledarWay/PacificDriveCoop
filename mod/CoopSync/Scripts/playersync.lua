@@ -389,20 +389,28 @@ local function seatRel(n)
 end
 -- Where the game put the player at the wheel (diagnostics only: selfInfo's driver_seat_measured, seat-measure-test).
 -- (the game's own entry - native cars - walks the player in already attached to the car: its first frames are at the
--- door, outside - owner's alpha 21 test. Taken once the player stays still 1 s within the cabin)
+-- door, outside - owner's alpha 21 test. Average one continuous second around the wheel)
 local function measureDriverSeat(rel)
     if math.abs(rel.Y) > 80 or math.abs(rel.X) > 250 then TD.seatCand = nil st.seatOutside = (st.seatOutside or 0) + 1 return end
     -- (the wheel is in the front half: a player the mod seated at the back - in at the start of the old shared-car mode,
     -- drive-test - is not at it; the back seats' X is BACK_X)
-    if rel.X < 0 then TD.seatCand = nil return end
-    local now = M.nowMs()
-    if not TD.seatCand or (rel.X - TD.seatCand.X) ^ 2 + (rel.Y - TD.seatCand.Y) ^ 2 + (rel.Z - TD.seatCand.Z) ^ 2 > 4 then
-        TD.seatCand = { X = rel.X, Y = rel.Y, Z = rel.Z, at = now }
+    -- Seated idle motion can move the root by 14 cm. Reject entry, passenger
+    -- and rear positions against the fixed driver seat, not the previous frame.
+    local d = seatRel(1)
+    if math.abs(rel.X-d.X) > 20 or math.abs(rel.Y-d.Y) > 15 or math.abs(rel.Z-d.Z) > 15 then
+        TD.seatCand = nil
         return
     end
-    if now - TD.seatCand.at < 1000 then return end
+    local now, c = M.nowMs(), TD.seatCand
+    if not c or now - c.last > 250 or now < c.last then
+        c = { X = 0, Y = 0, Z = 0, n = 0, at = now }
+        TD.seatCand = c
+    end
+    c.last, c.n = now, c.n + 1
+    c.X, c.Y, c.Z = c.X + rel.X, c.Y + rel.Y, c.Z + rel.Z
+    if now - c.at < 1000 then return end
     TD.seatCand = nil
-    st.seatMeasured = string.format("%.1f,%.1f,%.1f", rel.X, rel.Y, rel.Z)
+    st.seatMeasured = string.format("%.1f,%.1f,%.1f", c.X/c.n, c.Y/c.n, c.Z/c.n)
 end
 
 local KML = StaticFindObject("/Script/Engine.Default__KismetMathLibrary")
@@ -5056,7 +5064,7 @@ end
 
 -- opts.ownCar (client): own-car mode - the client keeps driving its own car, the host's car is a copy.
 function M.start(syncModule, r, channelDir, opts)
-    TD.rearOpen = {}
+    TD.rearOpen, TD.seatCand = {}, nil
     act, TD.sharedBraking = nil, nil
     if CoopSyncHitch then CoopSyncHitch.crumbsFor(30) end
     Sync, role, chan = syncModule, r, channelDir

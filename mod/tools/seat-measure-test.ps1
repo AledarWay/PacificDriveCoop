@@ -29,14 +29,15 @@ foreach ($x in @(@{ tag = 'host'; dir = $hd })) {
         "local q = FindFirstOf('PlayerController').Pawn local a = q:GetAttachParentActor() if a and a:IsValid() then local r = q.RootComponent.RelativeLocation SEAT_S[#SEAT_S + 1] = string.format('%.0f,%.0f', r.X, r.Y) end end) " +
         "if d then pcall(function() d:StartEntry(true) end) end Dev.after(200, function() FindFirstOf('PlayerController').Pawn:CommandEnterCar(true, nil, false) end) return 'entering, door ' .. tostring(d ~= nil)"))
     Start-Sleep 7
-    # (the seat measure waits for the player to sit still 1 s: what it was at 7 s, the check at 11 s)
+    # (the seat measure averages 1 s at the wheel: what it was at 7 s, the check at 11 s)
     "  at 7 s: " + (Send $x.dir "return CoopPlayers.selfInfo()")
     Start-Sleep 4
     $s = Send $x.dir "local o, n, f = {}, #SEAT_S, nil for i, v in ipairs(SEAT_S) do local y = tonumber(v:match(',(.+)')) if not f and math.abs(y) > 80 then f = v end if i <= 3 or i == n then o[#o + 1] = v end end return 'attached_frames=' .. n .. ' outside_first=' .. tostring(f) .. ' samples=' .. table.concat(o, ';')"
     $i = Send $x.dir "return CoopPlayers.selfInfo()"
     "  $s"
     $m = if ($i -match 'driver_seat_measured=(-?[\d.]+),(-?[\d.]+),') { [double]$Matches[2] } else { $null }
-    Check "$($x.tag): the driver's seat measured inside the cabin" ($m -ne $null -and [math]::Abs($m) -lt 80) "$i"
+    $frontLeft = $null -ne $m -and $m -lt -20 -and $m -gt -80 -and [double]$Matches[1] -gt 20 -and [double]$Matches[1] -lt 80
+    Check "$($x.tag): the driver's seat measured at the front left" $frontLeft "$i"
 }
 # (owner's test 2026-11-14: the session's first sit on the back-left seat was taken for the driver's - from then on the
 # driver's door seated the player at the back. The game's own E on the doors, as a player)

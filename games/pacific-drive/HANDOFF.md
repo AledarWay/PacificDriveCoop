@@ -11,6 +11,13 @@ side-door simulation after AttemptOpen. Clear pending door actions on sync resta
 Quick 49/50 (seat-measure). Both normal and 15 fps 120,40,1 passed runover 11/11,
 trunk 9/9 and cars 42/42. Verify real two-PC closing with guest underneath.
 
+## 2026-12-28 - driver seat diagnostics
+
+Two failures (default and 15 fps 120,40,1) showed the seated root moving from X 42.9
+to 60.3 across samples. Average one second within the driver's region, discarding gaps
+over 250 ms. No physical seat changes. Require front-left coordinates. Seat-measure
+2/2 under lag. Final Quick 50/50, including runover 11/11, trunk 9/9 and cars 42/42.
+
 ## 2026-12-27 - sky sync, alpha23 pending
 
 W snapshots every 125 ms. Preserve both cloud slots and check sender stamp and world
