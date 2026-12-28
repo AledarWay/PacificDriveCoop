@@ -17,6 +17,17 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-28 - parked handover impulse and replacement doors
+
+Entry completion could bypass seating after a timeout. Check continuous readiness
+and actual control transfer. Reject a narrow first-step parked launch (nose down,
+tail up) once, before sending the pose. This mitigates a symptom, the original
+force is still unidentified. Moving handovers are excluded.
+A door refitted into an empty slot could stay absent from the pose cache. Refresh
+that car and reseat only the replacement hinge on a kinematic twin. Scope wheel
+and door health writes to their receiving car like equipment transfers. Check
+motion against idle controls. One prior jolt occurred during idle.
+
 ## 2026-12-28 - independent trunk hinge on approach
 
 The twin could start a second hinge simulation on a posed open lid merely by entering

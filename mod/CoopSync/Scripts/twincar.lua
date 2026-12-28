@@ -537,20 +537,36 @@ end
 -- the owner's line has it: PENDING_S)
 -- Wheel and door callbacks consult the manager even for a slot in another container.
 -- Scope that lookup to the receiving car for the synchronous transfer only.
-local function fillCarSlot(car, cont, slot, want, outer)
+local function withPartCar(car, slot, fn, ...)
     if not (slot:match("^Car%.Equip%.Essentials%.Wheel") or slot:match("^Car%.Equip%.Body%.Doors")) then
-        return fillSlot(cont, slot, want, outer)
+        return fn(...)
     end
     local cm = manager()
     local prev = cm and cm.NewCarActor
     car = car or M.ownCar()
     if not (prev and prev:IsValid() and car and car:IsValid()) or prev:GetAddress() == car:GetAddress() then
-        return fillSlot(cont, slot, want, outer)
+        return fn(...)
     end
     cm.NewCarActor = car
-    local ok, done = pcall(fillSlot, cont, slot, want, outer)
+    local ok, done = pcall(fn, ...)
     cm.NewCarActor = prev
-    return ok and done
+    if not ok then error(done, 0) end
+    return done
+end
+
+local function fillCarSlot(car, cont, slot, want, outer)
+    local done = withPartCar(car, slot, fillSlot, cont, slot, want, outer)
+    if done and slot:match("^Car%.Equip%.Body%.Doors") then
+        local receiver = car or M.ownCar()
+        if receiver and receiver:IsValid() then
+            -- The cache built while the slot was empty has no path to go stale.
+            poseCache[receiver:GetAddress()] = nil
+            if car and want and want ~= "-" and M.isTwin(car) then
+                M.refitHinge(car, slot)
+            end
+        end
+    end
+    return done
 end
 
 local PENDING_S = 4
@@ -934,7 +950,12 @@ function M.applyState(twin, want)
             for kind, c in pairs(cur.comps) do
                 local x, have = w[kind], cur.v[kind]
                 if x and have and math.abs(x - have) > STATE_EPS[kind] then
-                    local ok = pcall(KINDS[kind].set, c, x)
+                    local ok
+                    if kind == "h" then
+                        ok = pcall(withPartCar, twin, slot, KINDS[kind].set, c, x)
+                    else
+                        ok = pcall(KINDS[kind].set, c, x)
+                    end
                     if ok then n = n + 1 else M.stateStats.errors = M.stateStats.errors + 1 end
                     local ok2, back = pcall(KINDS[kind].get, c)
                     seen[kind] = ok2 and back or x
@@ -1029,7 +1050,10 @@ function M.ownerState(slot, kind, delta)
     local comps = partComps(sl.Items[1])
     local c = comps and comps[kind]
     if not c then return "no component" end
-    local ok, err = pcall(function() k.set(c, math.max(0, k.get(c) + delta)) end)
+    local ok, err = pcall(function()
+        local value = math.max(0, k.get(c) + delta)
+        if kind == "h" then withPartCar(nil, slot, k.set, c, value) else k.set(c, value) end
+    end)
     M.stateStats.owner = M.stateStats.owner + 1
     if not ok then M.stateStats.errors = M.stateStats.errors + 1 return "failed: " .. tostring(err) end
     return "ok"
@@ -1987,12 +2011,12 @@ end
 -- nose down 20-34 deg at a hand-over to the driver (entry-spin-test, dive-probe: 1 in 2 at one spot, none with the shut
 -- doors' constraints broken). SetConstrainedComponents takes the frames from where the parts are now.
 -- (only while the twin is kinematic: set on a simulating chassis it threw the car 8.6 m up in a frame, dive-probe)
-function M.reseatDoors(twin)
+function M.reseatDoors(twin, only)
     local chassis = twin.Chassis
     if not (chassis and chassis:IsValid()) then return end
     local none = FName("None")
     if twin.RootComponent:IsSimulatingPhysics(none) then return end
-    for n = 1, 6 do
+    for n = only or 1, only or 6 do
         local d = M.door(twin, n)
         if d then
             pcall(function()
@@ -2361,6 +2385,15 @@ M.entryParked = function() local n = 0 for _ in pairs(parkedEntry) do n = n + 1 
 -- The twin's door the game highlights now (twin, door number), else nil
 DOOR_SLOT = { ["Car.Equip.Body.DoorsFL"] = 1, ["Car.Equip.Body.DoorsFR"] = 2, ["Car.Equip.Body.DoorsRL"] = 3,
     ["Car.Equip.Body.DoorsRR"] = 4, ["Car.Equip.Body.DoorsTrunk"] = 5 }
+-- A replacement door needs the receiving chassis before the first physics
+-- step. Never rebuild a live owner's joints or touch unrelated doors.
+function M.refitHinge(car, slot)
+    local n = DOOR_SLOT[slot]
+    if n and not M.simulating(car) then
+        M.muteDoorBreak(car)
+        M.reseatDoors(car, n)
+    end
+end
 function M.highlightedDoor()
     local hm = CoopSyncFirst("BP_HighlightManager_C")
     local h = hm and hm.CurrentHighlight

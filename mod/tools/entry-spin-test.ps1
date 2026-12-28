@@ -3,7 +3,7 @@
 # the game's own E at the door as a player; both sides sample both cars every frame from just
 # before the E until 5 s after: the most any car turned (yaw / pitch / roll) and moved from where it stood, on each side.
 # Uses cars-test's pair (-Reuse: one already set up by cars-test -SetupOnly).
-param([switch]$Keep, [switch]$Reuse, [int]$Rounds = 3, [double]$MaxDeg = 2, [double]$MaxMove = 20, [string]$Only = "")
+param([switch]$Keep, [switch]$Reuse, [int]$Rounds = 3, [double]$MaxDeg = 2, [double]$MaxMove = 20, [string]$Only = "", [switch]$InjectDive)
 $root = "C:\PacificDriveCoop"; $t = "$root\mod\tools"; $inst = "$root\local\instances"
 $hd = "$inst\host\coopdev"; $cd = "$inst\client\coopdev"
 function Send($dir, [string]$code) {
@@ -22,9 +22,58 @@ $look = Get-Content "$t\cmds\twin-parts-look.lua" -Raw
 $carOf = "local function carOf(kind) local T = CoopPlayers.twinModule() if kind == 'own' then return T.ownCar() end for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if c:IsValid() and T.isTwin(c) then return c end end end "
 # both cars sampled every frame for SEC s (SPIN.own / SPIN.twin: t, x, y, z, yaw, pitch, roll)
 function SampleStart($dir) {
-    Send $dir ($carOf + "local cars = { own = carOf('own'), twin = carOf('twin') } SPIN = { own = {}, twin = {} } local t0 = os.clock() local h " +
-        "h = LoopInGameThreadWithDelay(1, function() if os.clock() - t0 > 20 then CancelDelayedAction(h) return end " +
-        "for k, c in pairs(cars) do if c:IsValid() then local l, r = c:K2_GetActorLocation(), c:K2_GetActorRotation() local s = SPIN[k] s[#s + 1] = { os.clock() - t0, l.X, l.Y, l.Z, r.Yaw, r.Pitch, r.Roll } end end end) return 'sampling'") | Out-Null
+    Send $dir ($carOf + @'
+local cars = {}
+for _,k in ipairs({'own','twin'}) do
+    local c = carOf(k)
+    if c then cars[k] = CoopNative_RefPath(CoopSync.ref(c)) end
+end
+local s = {own={}, twin={}, events={}}
+SPIN = s
+local t0, h = os.clock()
+local T = CoopPlayers.twinModule()
+if not SPIN_WRAPPED then
+    SPIN_WRAPPED = true
+    local drive = T.setDriven
+    T.setDriven = function(c,on,...)
+        if on and T.isTwin(c) and SPIN then
+            local q = FindFirstOf('PlayerController').Pawn
+            local l = q.RootComponent.RelativeLocation
+            local info = {string.format('at=%.2f seated=%.2f rel=%.0f/%.0f/%.0f',os.clock()-SPIN.start,q.PercentInCar,l.X,l.Y,l.Z)}
+            for n=1,6 do
+                local d = T.door(c,n)
+                if d then
+                    local a,b = d.MainMesh:K2_GetComponentLocation(),d.RootComponent:K2_GetComponentLocation()
+                    local gap = math.sqrt((a.X-b.X)^2+(a.Y-b.Y)^2+(a.Z-b.Z)^2)
+                    info[#info+1]=string.format('D%d=%.1f%s',n,gap,T.doorOpen(c,n) and 's' or 'k')
+                end
+            end
+            SPIN.events[#SPIN.events+1]=table.concat(info,' ')
+        end
+        drive(c,on,...)
+        -- Recreate the measured first-step displacement before VD. Only in
+        -- the dedicated regression, never in the natural entry runs.
+        if SPIN_INJECT and on and T.isTwin(c) then
+            local l,r=c:K2_GetActorLocation(),c:K2_GetActorRotation()
+            c:K2_SetActorLocationAndRotation({X=l.X,Y=l.Y,Z=l.Z+7.5},{Pitch=r.Pitch-3,Yaw=r.Yaw,Roll=r.Roll},false,{},true)
+            c.RootComponent:SetPhysicsLinearVelocity({X=0,Y=0,Z=230},false,FName('None'))
+            SPIN_INJECT=false
+        end
+    end
+end
+s.start = t0
+h = LoopInGameThreadWithDelay(1, function()
+    if SPIN ~= s or os.clock()-t0 > 20 then CancelDelayedAction(h) return end
+    for k,ref in pairs(cars) do
+        local c = CoopNative_Get(ref)
+        if c then
+            local l,r=c:K2_GetActorLocation(),c:K2_GetActorRotation()
+            s[k][#s[k]+1]={os.clock()-t0,l.X,l.Y,l.Z,r.Yaw,r.Pitch,r.Roll}
+        end
+    end
+end)
+return 'sampling'
+'@) | Out-Null
 }
 # the most a car turned / moved over the samples: "<kind>: turn=<deg> (yaw/pitch/roll) move=<units> at=<s> n=<samples>"
 $read = "local function wrap(d) return (d + 180) % 360 - 180 end local o = {} for _, k in ipairs({ 'own', 'twin' }) do local s = SPIN[k] or {} local a = s[1] " +
@@ -100,6 +149,7 @@ foreach ($w in $ways) {
         "  park: host $(Park $hd) | guest $(Park $cd)"
         Start-Sleep 2
         SampleStart $w.dir; SampleStart $w.other
+        if ($InjectDive) { Send $w.dir "SPIN_INJECT=true return 'armed'" | Out-Null }
         $e = InAt $w.dir $w.kind $w.door
         Start-Sleep 3
         # (the E at the door missed now and then - the player not quite at it: once more)
@@ -107,6 +157,13 @@ foreach ($w in $ways) {
         Start-Sleep 3
         $inside = InCar $w.dir
         if ($inside -ne 'true') { $enteredAll = $false }
+        if ($w.kind -eq 'twin' -and $w.door -eq 1) {
+            $drive = Send $w.dir "return (CoopPlayers.nativeInfo():match('driving=%S+') or '-') .. ' ' .. table.concat(SPIN.events,' ') .. ' ' .. CoopPlayers.driveInfo()"
+            $expected = if ($w.dir -eq $cd) { 'driving=H' } else { 'driving=G' }
+            if ($drive -notlike "$expected at=*") { $enteredAll = $false }
+            if ($InjectDive) { Check "one correction per injected handover" ($drive -match "corrections=$r$") $drive }
+            $inside = "$inside $drive"
+        }
         $a = Send $w.dir $read; $b = Send $w.other $read
         "  round ${r}: E $e | in=$inside"
         "    getting in side: $a"

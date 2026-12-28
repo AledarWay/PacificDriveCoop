@@ -1227,8 +1227,8 @@ function TD.ownCarActor() return (role == "host" and localCar()) or Twin.ownCar(
 function M.nativeModule() return Native end
 -- (tests) the drive hand-over: "driving=<tag> driven_by=<bool> taken=<n> given=<n> lines=<n>"
 function M.driveInfo()
-    return string.format("driving=%s driven_by=%s taken=%d given=%d lines=%d", tostring(TD.driving), tostring(TD.drivenBy == true),
-        st.driveTaken or 0, st.driveGiven or 0, st.driveLines or 0)
+    return string.format("driving=%s driven_by=%s taken=%d given=%d lines=%d corrections=%d", tostring(TD.driving), tostring(TD.drivenBy == true),
+        st.driveTaken or 0, st.driveGiven or 0, st.driveLines or 0, st.entryCorrections or 0)
 end
 -- The other's car simulates here once the game's entry is over: the player seated and no mod-driven door animation
 -- still running (Twin.doorsSettled). A door's hinge set on the kinematic twin pulls the car when it starts to simulate
@@ -1237,23 +1237,67 @@ end
 -- TD.ENTRY_WAIT_MS seated at most (a door held open by the owner).
 TD.ENTRY_WAIT_MS = 4000
 function TD.entrySettled(pawn, ig)
-    if ig.inAt and M.nowMs() - ig.inAt > TD.ENTRY_WAIT_MS then return true end
-    local ok, seated = pcall(function() return (pawn.PercentInCar or 1) >= 0.99 end)
+    local now = M.nowMs()
+    local timeout = ig.inAt and now - ig.inAt > TD.ENTRY_WAIT_MS
+    local ok, seated = pcall(function()
+        local rel = pawn.RootComponent.RelativeLocation
+        local atWheel = rel.X > 0 and rel.X < 90 and rel.Y < 0 and rel.Y > -80 and math.abs(rel.Z) < 60
+        return (pawn.PercentInCar or 1) >= 0.99 and (atWheel or timeout)
+    end)
     local g = ghostOf(ig.tag)
-    if (ok and not seated) or (g and not Twin.doorsSettled(g)) then
+    -- A stalled frame is not evidence that the chassis has settled. The
+    -- timeout relaxes the geometry and frame checks for unusual seats or
+    -- very low FPS. Still require full entry and more than one sample.
+    if ig.readySample and now - ig.readySample > 250 and not timeout then ig.settledAt = nil end
+    ig.readySample = now
+    if not ok or not seated or not g or (not timeout and not Twin.doorsSettled(g)) then
         ig.settledAt = nil
         st.entryWaits = (st.entryWaits or 0) + 1
         return false
     end
     -- PercentInCar reaches one while the pawn is still attaching. Let the
     -- final transform and door constraint settle before enabling simulation.
-    ig.settledAt = ig.settledAt or M.nowMs()
-    return M.nowMs() - ig.settledAt >= 200
+    ig.settledAt = ig.settledAt or now
+    return now - ig.settledAt >= 200
+end
+-- A parked hand-over can launch the tail on the first PhysX step even
+-- with six closed, aligned hinges. Keep a single-use, car-specific baseline.
+function TD.parkedEntry(g, v)
+    local m = Native.manager()
+    if not v or v.X^2 + v.Y^2 + v.Z^2 > 5^2 or not m or m.MyCarGearBox ~= 1 then return end
+    local p, r = g:K2_GetActorLocation(), g:K2_GetActorRotation()
+    return { ref = CoopNative_RefPath(Sync.ref(g)), at = M.nowMs(),
+        p = {X=p.X,Y=p.Y,Z=p.Z}, r = {Pitch=r.Pitch,Yaw=r.Yaw,Roll=r.Roll} }
+end
+function TD.checkEntry(g)
+    local a = TD.entryBase
+    if not a then return end
+    local age = M.nowMs() - a.at
+    if age > 150 or not TD.driving or not a.ref then TD.entryBase = nil return end
+    local car = CoopNative_Get(a.ref)
+    local m = Native.manager()
+    if not car or car:GetAddress() ~= g:GetAddress() or not m or m.MyCarGearBox ~= 1 then
+        TD.entryBase = nil
+        return
+    end
+    local p, r, v = g:K2_GetActorLocation(), g:K2_GetActorRotation(), g:GetVelocity()
+    local rise, pitch = p.Z-a.p.Z, a.r.Pitch-r.Pitch
+    if v.X^2+v.Y^2 > 120^2 or math.abs(r.Roll-a.r.Roll) > 4
+        or math.abs((r.Yaw-a.r.Yaw+180)%360-180) > 3 then TD.entryBase = nil return end
+    if rise < 2 or pitch < 1 or v.Z < 140 or v.Z > 450 or math.abs(rise-2.5*pitch) > 8 then return end
+    TD.entryBase = nil
+    local root, none = g.RootComponent, FName("None")
+    g:K2_SetActorLocationAndRotation(a.p, a.r, false, {}, true)
+    root:SetPhysicsLinearVelocity({X=0,Y=0,Z=0}, false, none)
+    root:SetPhysicsAngularVelocityInDegrees({X=0,Y=0,Z=0}, false, none)
+    st.entryCorrections = (st.entryCorrections or 0) + 1
+    if CoopSyncHitch then CoopSyncHitch.note(string.format("parked entry: corrected %.1f deg %.1f cm after %d ms",pitch,rise,age)) end
 end
 function TD.startDriving(tag)
     local g = ghostOf(tag)
     if not (g and Twin.isTwin(g)) then return end
     local tgt = tag == "H" and target.car or target.otherCar
+    TD.entryBase = TD.parkedEntry(g, tgt and tgt.vel)
     Twin.setDriven(g, true, tgt and tgt.vel or nil)
     TD.driving = tag
     if CoopSyncAudit then CoopSyncAudit.event("drive", "start tag=" .. tag) end
@@ -1262,7 +1306,7 @@ function TD.startDriving(tag)
 end
 function TD.stopDriving()
     local tag = TD.driving
-    TD.driving = nil
+    TD.driving, TD.entryBase = nil, nil
     if not tag then return end
     if CoopSyncAudit then CoopSyncAudit.event("drive", "stop tag=" .. tag) end
     local g = ghostOf(tag)
@@ -3577,6 +3621,7 @@ local function sendTick()
             elseif not atWheel and TD.driving then pcall(TD.stopDriving) end
             local dg = TD.driving and ghostOf(TD.driving)
             if dg then
+                if TD.entryBase then TD.checkEntry(dg) end
                 append(outFile, string.format("VD\t%d\t%s\t%s", M.nowMs(), TD.driving, xform(dg)))
                 -- (the twin's own vehicle controller kept on: the old puppet code switches it off again)
                 pcall(Twin.keepDriven, dg)
@@ -3969,6 +4014,13 @@ local function follow(actor, tgt, offset, kin, k, at)
     local d2 = (goal.X - cur.X) ^ 2 + (goal.Y - cur.Y) ^ 2 + (goal.Z - cur.Z) ^ 2
     local loc, rot
     local r = actor:K2_GetActorRotation()
+    -- Do not keep submitting sub-millimetre kinematic targets to PhysX
+    -- while the car is parked. Compare with the goal, not the lerped step.
+    if kin and not shoved and d2 < 0.1^2
+        and math.abs((tgt.rot.Yaw + offset.Yaw - r.Yaw + 180) % 360 - 180) < 0.05
+        and math.abs(tgt.rot.Pitch - r.Pitch) < 0.05 and math.abs(tgt.rot.Roll - r.Roll) < 0.05 then
+        return cur
+    end
     if d2 > SNAP_DIST ^ 2 then
         loc, rot = goal, { Pitch = tgt.rot.Pitch, Yaw = tgt.rot.Yaw + offset.Yaw, Roll = tgt.rot.Roll }
     else
@@ -4149,6 +4201,7 @@ function TD.twinFrame()
     for _, e in ipairs(list) do
         local which, actor, tgt = e[1], e[2], e[3]
         local drivenHere = TD.driving and ((which == "car" and TD.driving == "H") or (which == "otherCar" and TD.driving == "G"))
+        if drivenHere and actor and TD.entryBase then TD.checkEntry(actor) end
         if actor and Twin.isTwin(actor) then pcall(Twin.doorEase, actor, dt) end
         if actor and Twin.isTwin(actor) and not drivenHere then
             -- Sample the impulse before advancing the kinematic twin. Waiting
@@ -5064,7 +5117,7 @@ end
 
 -- opts.ownCar (client): own-car mode - the client keeps driving its own car, the host's car is a copy.
 function M.start(syncModule, r, channelDir, opts)
-    TD.rearOpen, TD.seatCand = {}, nil
+    TD.rearOpen, TD.seatCand, TD.entryBase = {}, nil, nil
     act, TD.sharedBraking = nil, nil
     if CoopSyncHitch then CoopSyncHitch.crumbsFor(30) end
     Sync, role, chan = syncModule, r, channelDir

@@ -161,7 +161,8 @@ entry, note whether the door highlighted and which player last drove the car.
   CoopNative together on both PCs. If a crash recurs, please send the reports.
 - In drive with the engine on, a car left alone creeps away. This is the game's own behaviour.
 - When you take the other car's wheel, the mod waits briefly for the seat and doors to settle.
-  If the car tips forward or a nearby repair jolts your parked car, please send reports from both PCs.
+  A safeguard checks for a sudden nose dive just after taking control in Park. If the car tips
+  or a nearby repair jolts your parked car, send both reports and note the gear and road slope.
 - Getting out of the back seat by the in-car E, the driver's door twitches briefly (about 8 degrees) before it shuts.
   The game always exits through the driver's door and opens it with a physics impulse; the mod holds it shut and opens
   the back door for the exit, but the impulse twitch remains. The exit itself works normally.

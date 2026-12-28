@@ -10,6 +10,9 @@ Pause menu:
 - Leaving co-op with the menu open restores solo pause even if a late unpause occurs.
 
 World sync:
+- Added a safeguard against a parked car pitching forward when a partner takes the wheel.
+- Replaced doors refresh their hinges on the remote car. Wheel and door repairs now
+  use the receiving car during health updates.
 - Approaching the other car's open trunk no longer starts a second lid simulation.
 - Pending door presses and closure timers are cleared when sync restarts.
 - Lighting and fog follow faster changes. Guests ignore stale weather and snapshots from other zones.

@@ -3,6 +3,21 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-28 - vehicle handover and repair, alpha23 pending
+
+The 15 fps 120,40,1 entry-repeat reproduced 29.9 deg/98 cm after seating, before
+the parked guard. All six hinges measured 0 cm. Preparing hinges a frame early
+still failed round 12 and was reverted. Suppressing tiny pose writes alone also
+failed once in 72. The 150 ms parked guard targets the measured vertical impulse
+and pitch change. Use -Only entry-dive for the injected test, entry-repeat for
+natural handovers. Three forced corrections passed. Natural runs after the guard:
+36 guest entries under lag and 12 default, worst 0.4 deg/2 cm. Root cause remains
+unproven. Check slopes and unrelated hits during handover on two PCs.
+Wheel-repeat saw 6.37 deg on DoorsFR and 4.76 deg on an idle control. Confirm
+both gearboxes in Park before swaps. Three lagged series after refit changes
+passed 149/149 each, plus one default pass. Monitor real repairs and drops.
+Quick 49/50 (contact boot PID), contact retry 12/12, borrow-disconnect 52/52.
+
 ## 2026-12-28 - owner-opened trunk, alpha23 pending
 
 In two of three baseline traces the twin started local physics as the guest approached

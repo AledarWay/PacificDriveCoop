@@ -61,6 +61,17 @@ Start-Sleep 3
 "host: " + (Send $hd "$lib CoopSyncState.start(CoopSync, 'host', '$(P $sess.hchan)') return CoopPlayers.start(CoopSync, 'host', '$(P $sess.hchan)')")
 "client: " + (Send $cd "$lib CoopSyncState.start(CoopSync, 'client', '$(P $sess.cchan)', '$(P "$($sess.cchan)\inbox\host-spawnlist.tsv")') return CoopPlayers.start(CoopSync, 'client', '$(P $sess.cchan)', { ownCar = true })")
 Start-Sleep 15
+# Park before either player can switch the manager to a nearby car.
+foreach ($dir in $hd,$cd) {
+    $gear = ''
+    for ($tryPark = 0; $tryPark -lt 3; $tryPark++) {
+        $gear = Send $dir "local T=CoopPlayers.twinModule() local c=T.ownCar() local m=FindFirstOf('BP_CarManager_C') if m.NewCarActor:GetAddress() ~= c:GetAddress() then return 'wrong car' end local old=m.MyCarGearBox if old==0 then c:ToggleGearBoxState(0,false) end return 'was='..tostring(old)..' gear='..tostring(m.MyCarGearBox)"
+        if ($gear -match ' gear=1$') { break }
+        "  waiting for park on $dir $gear"
+        Start-Sleep 1
+    }
+    Check "park before repairs on $dir" ($gear -match ' gear=1$') $gear
+}
 "  host: " + (Send $hd "return CoopPlayers.botExitCar()") + " | guest: " + (Send $cd "return CoopPlayers.botExitCar()")
 Start-Sleep 4
 
@@ -78,6 +89,8 @@ local function monitor(fn)
         return result
     end
 end
+T.applyState = monitor(T.applyState)
+T.ownerState = monitor(T.ownerState)
 T.applyEquip = monitor(T.applyEquip)
 T.ownerEquip = monitor(T.ownerEquip)
 return "monitoring"
@@ -125,7 +138,7 @@ function Start-MotionWatch {
 function Test-Motion($phase) {
     foreach ($dir in $cd,$hd) {
         $side = if ($dir -eq $cd) { "guest" } else { "host twin" }
-        $result = Send $dir "local j = JW JW = nil return string.format('moved=%.3f turned=%.3f n=%d peak=%.2f pitch=%.2f roll=%.2f yaw=%.2f errors=%d', j.d,j.r,j.n,j.peak,j.p,j.b,j.y,j.errors)"
+        $result = Send $dir "local j = JW JW = nil return string.format('moved=%.3f turned=%.3f n=%d peak=%.2f pitch=%.2f roll=%.2f yaw=%.2f errors=%d first=%s', j.d,j.r,j.n,j.peak,j.p,j.b,j.y,j.errors,tostring(j.first))"
         $m = KV $result
         Check "$phase - $side stationary (<15 cm and <2 deg)" ($m.n -and [int]$m.n -gt 40 -and $m.errors -eq '0' -and [double]$m.moved -lt 15 -and [double]$m.turned -lt 2) $result
     }
@@ -186,14 +199,29 @@ foreach ($condition in 'three wheels','four wheels') {
         foreach ($part in $w, 'Car.Equip.Body.DoorsFR') {
             $saved = TwinSlot $cd $part
             if ($saved -notmatch '^/Game/') { throw "Missing part for repeated swaps: $part" }
-            $rounds = if ($part -eq $w) { 8 } else { 4 }
+            Start-MotionWatch
+            $healthPattern = $part.Replace('.', '%.')
+            foreach ($delta in 10,-10) {
+                $reply = Send $hd "local T=CoopPlayers.twinModule() local ok=T.ownerState('$part','h',$delta) return ok .. '@' .. (T.stateLine():match('$healthPattern=([^,]+)') or '-')"
+                Start-Sleep 5
+                $got = Send $cd "local T=CoopPlayers.twinModule() for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if CoopSync.alive(c) and T.isTwin(c) then return T.stateLine(T.twinContainer(c)):match('$healthPattern=([^,]+)') or '-' end end return '-'"
+                Check "$part health delta $delta replicated" ($got -match '^[0-9.]+' -and $reply -eq "ok@$got") "$reply guest=$got"
+            }
+            Test-Motion "$part health"
+            $rounds = 8
             foreach ($round in 1..$rounds) {
                 Start-MotionWatch
                 foreach ($want in '-', $saved) {
-                    $reply = Send $hd "return CoopPlayers.twinModule().ownerEquip('$part', '$want')"
+                    $reply = Send $hd "return CoopPlayers.twinModule().ownerEquip('$part', '$want') .. '@' .. CoopPlayers.nowMs()"
+                    "  $part swap $reply"
+                    $reply = ($reply -split '@')[0]
                     Start-Sleep 2
                     $got = TwinSlot $cd $part
                     Check "round $round $part replicated" ($reply -eq 'ok' -and $got -eq $want) "$reply $got"
+                }
+                if ($part -eq 'Car.Equip.Body.DoorsFR') {
+                    $door = Send $cd "local T=CoopPlayers.twinModule() for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if CoopSync.alive(c) and T.isTwin(c) then local d=T.door(c,2) return tostring(d and d:GetAttachParentActor():GetAddress()==c:GetAddress() and not d.PhysicsConstraint:IsBroken()) end end return '-'"
+                    Check "round $round replacement front right door attached to twin" ($door -eq 'true') $door
                 }
                 Test-Motion "$part $round"
                 Start-MotionWatch

@@ -91,6 +91,7 @@ $tests = @(
     @{ name = 'esc';           quick = $true;  cmd = { & "$t\esc-test.ps1" } },
     @{ name = 'contact';       quick = $true;  cmd = { & "$t\contact-test.ps1" } },
     @{ name = 'cars';          quick = $true;  cmd = { & "$t\cars-test.ps1" } },
+    @{ name = 'entry-dive'; quick = $false; cmd = { & "$t\entry-spin-test.ps1" -Rounds 3 -Only '2' -InjectDive } },
     @{ name = 'entry-repeat'; quick = $false; cmd = { & "$t\entry-spin-test.ps1" -Rounds 12 -Only '2' } },
     @{ name = 'entry-spin';    quick = $true;  cmd = { & "$t\entry-spin-test.ps1" } },
     @{ name = 'audit';         quick = $true;  cmd = { & "$t\audit-test.ps1" } },

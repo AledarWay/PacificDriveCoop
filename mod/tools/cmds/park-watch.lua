@@ -27,6 +27,7 @@ h = LoopInGameThreadWithDelay(50, function()
     j.d = math.max(j.d, math.sqrt((pos.X-x)^2 + (pos.Y-y)^2 + (pos.Z-z)^2))
     local dp,db,dy = rot.Pitch-p,rot.Roll-b,(rot.Yaw-yaw+180)%360-180
     local turn = math.abs(dp)+math.abs(db)+math.abs(dy)
+    if turn > 1 and not j.first then j.first = CoopPlayers.nowMs() end
     if turn > j.r then j.r,j.peak,j.p,j.b,j.y = turn,t,dp,db,dy end
 end)
 return "watching"
