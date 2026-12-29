@@ -1,7 +1,19 @@
-# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-28)
+# CoopSync (Pacific Drive co-op) — handoff for a new chat (2026-12-29)
 
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
+
+## 2026-12-29 - fuel refresh and test diagnostics, alpha23 pending
+
+A periodic FUEL snapshot could overwrite guest siphoning between polls. Replayed
+1.25 after a change to 0.50 in the same frame and saw 1.25 before the fix. Mark
+unchanged refreshes and protect unsent changes and requests for up to 3 s after
+sending. Initial and changed host values still apply. Anchor 15/15, fuelcan 5/5
+at 15 fps 120,40,1 and defaults. Both peers need updated scripts.
+Boot diagnostics now retain client stderr. Gear sampling covers four seconds
+frame by frame (60 samples under lag). Final Quick 49/50. Carswitch did not
+observe the forced host hinge break at 120 ms, both final hinges intact.
+Unchanged retry 150/150. Monitor this injection separately from real damage.
 
 ## 2026-12-28 - vehicle handover and repair, alpha23 pending
 

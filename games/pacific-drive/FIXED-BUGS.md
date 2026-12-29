@@ -17,6 +17,12 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-29 - guest fuel reset before the next poll
+
+An unchanged 30-second host refresh could erase a guest change before the
+one-second poll. Tag repeats and protect local edits until sent plus a short
+in-flight window. Reproduce in anchor-test with a same-frame barrel refresh.
+
 ## 2026-12-28 - parked handover impulse and replacement doors
 
 Entry completion could bypass seating after a timeout. Check continuous readiness

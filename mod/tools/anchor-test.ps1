@@ -202,7 +202,17 @@ Check "the barrels' fuel is the host's on the guest" ($h -and $h -eq $c) "host: 
 Start-Sleep 4
 $h = Send $hd $fu; $c = Send $cd $fu
 Check "the host's change reached the guest" ($h -match '=1\.25' -and $h -eq $c) "host: $h | guest: $c"
-"  guest: " + (Send $cd $setF.Replace('VAL', '0.5'))
+# An unchanged host refresh can arrive between siphoning and the next guest poll.
+$fuelRefresh = Send $cd @'
+local a = FindAllOf('BP_Spawn_GasBarrel_C')[1]
+local f = CoopSyncFuel
+local old = f.of(a)
+local fc = a.BP_FuelableComponent
+fc['Set Fuel'](fc, 0.5)
+f.set(a, old, true)
+return string.format('old=%.2f current=%.2f',old,f.of(a))
+'@
+Check "an unchanged host refresh preserves the guest's unsent fuel change" ($fuelRefresh -match 'current=0\.50' -and $fuelRefresh -notmatch 'old=0\.50') $fuelRefresh
 Start-Sleep 4
 $h = Send $hd $fu; $c = Send $cd $fu; $hr = Send $hd "return CoopSyncState.report()"
 Check "the guest's change reached the host" ($c -match '=0\.50' -and $h -eq $c -and $hr -match 'req_FUEL_done=') "host: $h | guest: $c | host: $hr"

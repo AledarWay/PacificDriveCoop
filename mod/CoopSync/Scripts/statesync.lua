@@ -1115,8 +1115,9 @@ local function clientApply(t)
     if op == "FUEL" then
         local a = resolve(t[2])
         -- (a canister the host just dropped: its copy here may still be spawning - set when it comes)
-        if not a then CoopSyncFuel.pend[t[2]] = { v = tonumber(t[3]), at = os.clock() } end
-        count(not a and "ap_FUEL_unmapped" or CoopSyncFuel.set(a, tonumber(t[3])) and "ap_FUEL" or "ap_FUEL_failed")
+        local refresh = t[4] == "refresh"
+        CoopSyncFuel.pend[t[2]] = not a and { v = tonumber(t[3]), at = os.clock(), refresh = refresh } or nil
+        count(not a and "ap_FUEL_unmapped" or CoopSyncFuel.set(a, tonumber(t[3]), refresh) and "ap_FUEL" or "ap_FUEL_failed")
         return
     end
     if op == "EXIT" then
@@ -2466,8 +2467,18 @@ local function fuelOf(a)
     return math.floor((tonumber(t[1].Fuel) or 0) * 100 + 0.5) / 100
 end
 FUEL.of = fuelOf
-function FUEL.set(a, v)
+function FUEL.set(a, v, refresh)
     if not (Sync.alive(a) and v) then return false end
+    -- Only periodic repeats yield to an unsent local change or a request
+    -- still in flight. Initial and genuinely changed host levels always win.
+    local ref = Sync.ref(a)
+    if refresh and role == "client" and FUEL.last[ref] then
+        local read, current = pcall(fuelOf, a)
+        if read and (current ~= FUEL.last[ref] or os.clock() - (FUEL.requested[ref] or -1e9) < 3) then
+            count("ap_FUEL_held")
+            return true
+        end
+    end
     local ok = pcall(function() local fc = a.BP_FuelableComponent fc["Set Fuel"](fc, v) end)
     if ok then FUEL.last[Sync.ref(a)] = math.floor(v * 100 + 0.5) / 100 end
     return ok
@@ -2487,7 +2498,7 @@ function FUEL.tick()
     if role ~= "host" then
         for k, p in pairs(FUEL.pend) do
             local a = resolve(k)
-            if a then FUEL.pend[k] = nil count(FUEL.set(a, p.v) and "ap_FUEL_late" or "ap_FUEL_failed")
+            if a then FUEL.pend[k] = nil count(FUEL.set(a, p.v, p.refresh) and "ap_FUEL_late" or "ap_FUEL_failed")
             elseif now - p.at > 30 then FUEL.pend[k] = nil end
         end
     end
@@ -2502,9 +2513,14 @@ function FUEL.tick()
             FUEL.last[ref] = v
             local changed = was and math.abs(v - was) > 0.005
             if role == "host" then
-                if all or changed or was == nil then send("host.events", "FUEL\t" .. ref .. "\t" .. v) count("ev_FUEL") end
+                if all or changed or was == nil then
+                    local suffix = was and not changed and "\trefresh" or ""
+                    send("host.events", "FUEL\t" .. ref .. "\t" .. v .. suffix)
+                    count("ev_FUEL")
+                end
             elseif changed and reverse[ref] then
                 send("client.requests", "FUEL\t" .. reverse[ref] .. "\t" .. v)
+                FUEL.requested[ref] = now
                 count("rq_FUEL")
             end
         end
@@ -3366,6 +3382,7 @@ function M.start(syncModule, r, channelDir, hostListPath)
     Loot.endPass()
     DOORS.last, DOORS.applied, DOORS.quiet, DOORS.cache, DOORS.sentAll, DOORS.scanAt = {}, {}, {}, nil, -1e9, -1e9
     KNOCK.done, KNOCK.pending, KNOCK.queue = {}, {}, {}
+    FUEL.requested = {}
     FUEL.last, FUEL.list, FUEL.at, FUEL.listAt, FUEL.sentAll, FUEL.pend = {}, {}, -1e9, -1e9, -1e9, {}
     HZ.list, HZ.listAt = nil, nil
     HZ.physOff = {}

@@ -5315,3 +5315,15 @@ Wheel-repeat saw 6.37 deg on DoorsFR and 4.76 deg on an idle control. Confirm
 both gearboxes in Park before swaps. Three lagged series after refit changes
 passed 149/149 each, plus one default pass. Monitor real repairs and drops.
 Quick 49/50 (contact boot PID), contact retry 12/12, borrow-disconnect 52/52.
+
+## 2026-12-29 - fuel refresh and test diagnostics, alpha23 pending
+
+A periodic FUEL snapshot could overwrite guest siphoning between polls. Replayed
+1.25 after a change to 0.50 in the same frame and saw 1.25 before the fix. Mark
+unchanged refreshes and protect unsent changes and requests for up to 3 s after
+sending. Initial and changed host values still apply. Anchor 15/15, fuelcan 5/5
+at 15 fps 120,40,1 and defaults. Both peers need updated scripts.
+Boot diagnostics now retain client stderr. Gear sampling covers four seconds
+frame by frame (60 samples under lag). Final Quick 49/50. Carswitch did not
+observe the forced host hinge break at 120 ms, both final hinges intact.
+Unchanged retry 150/150. Monitor this injection separately from real damage.
