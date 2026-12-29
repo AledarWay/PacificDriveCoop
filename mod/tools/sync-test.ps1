@@ -37,10 +37,18 @@ function WaitStable($dir, [int]$MinSec = 30, [int]$MaxSec = 180) {
     }
     "NOT stable after $MaxSec s: $last ($($r -replace '.*(ready=\S+ markers=\S+ origin=\S+).*', '$1'))"
 }
+function Read-GameProcessId($lines) {
+    $ids = @($lines | Where-Object { $_ -match '^PID [1-9][0-9]*$' })
+    if ($ids.Count -ne 1) {
+        $tail = ($lines | Select-Object -Last 4) -join ' | '
+        throw "Expected one game PID, got $($ids.Count). Boot log: $tail"
+    }
+    return [int]($ids[0] -replace '^PID ', '')
+}
 function StartInst($tag, $seed, [switch]$Garage) {
     $out = & "$t\start-zone.ps1" -Tag $tag -Seed $seed -StopInGarage:$Garage
     $out | Where-Object { $_ -notmatch '^PID' }
-    [int](($out | Where-Object { $_ -match '^PID' }) -replace 'PID ', '')
+    Read-GameProcessId $out
 }
 # The guest's game boots (menu, new game, garage / its own zone) while the host's starts and settles: nothing of it
 # waits for the host (~45-65 s of every test before, the two one after the other). start-zone in a process of its own.
@@ -48,14 +56,21 @@ $script:guestBoot = $null
 function StartInstBg($tag, $seed, [switch]$Garage) {
     $o = "$inst\$tag-boot.txt"; Remove-Item $o -ErrorAction SilentlyContinue
     $a = "-NoProfile -ExecutionPolicy Bypass -File `"$t\start-zone.ps1`" -Tag $tag -Seed $seed" + $(if ($Garage) { " -StopInGarage" } else { "" })
-    $script:guestBoot = @{ p = (Start-Process powershell -ArgumentList $a -WindowStyle Hidden -PassThru -RedirectStandardOutput $o); o = $o }
+    $errorLog = "$inst\$tag-boot-error.txt"
+    $script:guestBoot = @{ p = (Start-Process powershell -ArgumentList $a -WindowStyle Hidden -PassThru -RedirectStandardOutput $o -RedirectStandardError $errorLog); o = $o; errorLog = $errorLog }
 }
 function WaitInstBg() {
     $b = $script:guestBoot; $script:guestBoot = $null
     $b.p.WaitForExit()
+    # Windows PowerShell can report a null ExitCode after WaitForExit.
+    # Require a positive PID even if the exit code is unavailable.
     $out = @(Get-Content $b.o -ErrorAction SilentlyContinue)
+    if (($null -ne $b.p.ExitCode -and $b.p.ExitCode -ne 0) -or -not ($out -match '^PID [1-9][0-9]*$')) {
+        $reason = (Get-Content $b.errorLog -ErrorAction SilentlyContinue | Select-Object -First 4) -join ' '
+        throw "Guest startup failed ($($b.p.ExitCode)): $reason (see $($b.errorLog))"
+    }
     $out | Where-Object { $_ -notmatch '^PID' }
-    [int](($out | Where-Object { $_ -match '^PID' }) -replace 'PID ', '')
+    Read-GameProcessId $out
 }
 
 if ($Net) {
@@ -76,7 +91,7 @@ if (-not $ReuseHost) {
     if ($HostSave) {
         $out = & "$t\start-save.ps1" -Tag host -Save $HostSave -Slot $HostSlot
         $out | Where-Object { $_ -notmatch '^PID' }
-        $hostPid = [int](($out | Where-Object { $_ -match '^PID' }) -replace 'PID ', '')
+        $hostPid = Read-GameProcessId $out
     } else {
         $r = StartInst host 12345; $r | Select-Object -SkipLast 1; $hostPid = $r[-1]
     }

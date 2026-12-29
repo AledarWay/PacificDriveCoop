@@ -117,14 +117,32 @@ foreach ($spot in @(@(0, -260), @(-30, -220), @(20, -240))) {
 Start-Sleep 6
 $hi = Ghost $hd
 Check "host: on the guest's back seat $bd" ($hi.in_ghost -eq 'G' -and $hi.seat -eq "$bd") "in_ghost=$($hi.in_ghost) seat=$($hi.seat)"
-# (the guest shifts in the host's twin; the guest's manager read every 200 ms for 4 s: the lever must not come back)
+# Observe every frame until four seconds have elapsed, including the final frame.
 $gb0 = Send $cd "return tostring(FindFirstOf('BP_CarManager_C').MyCarGearBox)"
 $gw = if ($gb0 -eq '1') { 0 } else { 1 }
-Send $cd "GB = {} local m = FindFirstOf('BP_CarManager_C') m.CarIgnitionState = 2 m.MyCarGearBox = $gw local t0 = os.clock() local h h = LoopInGameThreadWithDelay(200, function() if os.clock() - t0 > 4 then CancelDelayedAction(h) return end GB[#GB + 1] = tostring(m.MyCarGearBox) end) return 'shifted'" | Out-Null
+$watchGear = @"
+local m = FindFirstOf('BP_CarManager_C')
+local ref = CoopNative_RefPath((m:GetFullName():gsub('^%S+ ', '')))
+if not ref then return 'missing manager' end
+m.CarIgnitionState = 2
+m.MyCarGearBox = $gw
+local t0, h = os.clock()
+local trace = {n=0, wrong=0, done=false}
+GB = trace
+h = LoopInGameThreadWithDelay(1, function()
+    local current = CoopNative_Get(ref)
+    if not current or GB ~= trace then CancelDelayedAction(h) return end
+    trace.n = trace.n + 1
+    if current.MyCarGearBox ~= $gw then trace.wrong = trace.wrong + 1 end
+    if os.clock() - t0 >= 4 then trace.done = true CancelDelayedAction(h) end
+end)
+return 'shifted'
+"@
+$armed = Send $cd $watchGear
 Start-Sleep 5
-$gb = Send $cd "return table.concat(GB, '')"
+$gb = Send $cd "return string.format('done=%s wrong=%d frames=%d',tostring(GB.done),GB.wrong,GB.n)"
 $hk = Send $hd "return CoopPlayers.twinCtlInfo()"
-Check "guest: its lever shift held, not taken back by the host's lines" ($gb -notmatch "$gb0" -and $gb.Length -ge 15) "shifted $gb0 -> $gw, the guest's manager every 200 ms: $gb | host: $hk"
+Check "guest: its lever shift held, not taken back by the host's lines" ($armed -eq 'shifted' -and $gb0 -match '^[01]$' -and $gb -match '^done=true wrong=0 frames=(\d+)$' -and [int]$Matches[1] -ge 15) "shifted $gb0 -> $gw, $gb | host: $hk"
 "  host out of the guest's car: " + ((Probe $hd "CE_CAR = 'twin' CE_HL = 'ExitDoor'" "car-e.lua") -split "`n" | Select-Object -Last 1); Start-Sleep 6
 $hgear = Send $hd "return tostring(FindFirstOf('BP_CarManager_C').MyCarGearBox)"
 Check "host: out, its own car's lever is the guest's shift" ($hgear -eq "$gw") "host lever $hgear (want $gw)"
