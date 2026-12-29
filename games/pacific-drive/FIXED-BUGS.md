@@ -17,6 +17,10 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-29 - door replacement during a loan
+
+Replacing the front right door with the same model left one hinge unprotected and copied old health to the replacement. Track each door instance by weak reference on the owner. Refresh hinge protection after fitting and again after actor initialization. Restore only matching instances. Filter delayed EY and EF by the generation sent in ES.
+
 ## 2026-12-29 - guest fuel reset before the next poll
 
 An unchanged 30-second host refresh could erase a guest change before the

@@ -219,6 +219,28 @@ function Test-DriveTarget($dir, $owner, $label) {
     Check "$label other car stays parked" ($drift -le 150) "travel=$travel drift=$drift"
 }
 
+function Test-DoorRefit {
+# Refit a closed passenger door while the host chassis is driven remotely.
+$refit = Send $hd @'
+local T = CoopPlayers.twinModule()
+local slot = "Car.Equip.Body.DoorsFR"
+local item = T.equipLine():match("Car%.Equip%.Body%.DoorsFR=([^;]+)")
+local door = T.door(T.ownCar(), 2)
+if not (door and item) then return "missing" end
+CSW_OLD_FR = CoopNative_RefPath(CoopSync.ref(door))
+local version = T.parseState(T.stateLine(nil,true))[slot].version
+local result = T.ownerEquip(slot, item)
+if not version or result ~= "ok" then return "setup failed" end
+local before = T.parseState(T.stateLine())[slot].h
+local reply = T.ownerState(slot, "h", -3, version)
+local after = T.parseState(T.stateLine())[slot].h
+return result .. "/" .. tostring(reply == "old door" and before == after)
+'@
+Start-Sleep 2
+$replaced = Send $hd "local T=CoopPlayers.twinModule() local d=T.door(T.ownCar(),2) local old=CoopNative_Get(CSW_OLD_FR) return tostring(d and (not old or old:GetAddress() ~= d:GetAddress()))"
+$afterRefit = KV (Send $hd "return dofile('$(P $t)/cmds/car-routing.lua')")
+Check 'replacement passenger door protected during remote drive' ($refit -eq 'ok/true' -and $replaced -eq 'true' -and $afterRefit.driven_by -eq 'true' -and $afterRefit.hinges -eq '00000') "$refit replaced=$replaced $($afterRefit.raw)"
+}
 function Test-Doors($phase) {
     foreach ($dir in $hd,$cd) {
         $who = if ($dir -eq $hd) { 'host' } else { 'guest' }
@@ -302,6 +324,7 @@ Test-Doors 'seated in borrowed cars'
 if ($hostCanEnterGuest) { Test-DriveTarget $hd $cd 'host in guest car' }
 if ($guestCanEnterHost) { Test-DriveTarget $cd $hd 'guest in host car' }
 Test-Doors 'after driving borrowed cars'
+Test-DoorRefit
 Start-Sleep 4 # let the state sync (checked every 1 s) catch up with the wear from driving before comparing
 if ($guestCanEnterHost) { $h2 = Metrics $hd 'own'; $c2w = Metrics $cd 'twin'; CompareSync "phase 2, host's car (guest driving it)" $h2 $c2w }
 if ($hostCanEnterGuest) { $c2 = Metrics $cd 'own'; $h2w = Metrics $hd 'twin'; CompareSync "phase 2, guest's car (host driving it)" $c2 $h2w }
@@ -349,6 +372,7 @@ Test-Doors 'seated in borrowed cars'
 if ($hostCanEnterGuest) { Test-DriveTarget $hd $cd 'host in guest car' }
 if ($guestCanEnterHost) { Test-DriveTarget $cd $hd 'guest in host car' }
 Test-Doors 'after driving borrowed cars'
+Test-DoorRefit
 Start-Sleep 4 # let the state sync (checked every 1 s) catch up with the wear from driving before comparing
 if ($guestCanEnterHost) { $h4 = Metrics $hd 'own'; $c4w = Metrics $cd 'twin'; CompareSync "phase 4, host's car (guest driving it again)" $h4 $c4w }
 if ($hostCanEnterGuest) { $c4 = Metrics $cd 'own'; $h4w = Metrics $hd 'twin'; CompareSync "phase 4, guest's car (host driving it again)" $c4 $h4w }

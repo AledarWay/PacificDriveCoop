@@ -471,7 +471,7 @@ function TD.sendState()
     local now = M.nowMs()
     if now - TD.stateOut.checkMs < 1000 then return end
     TD.stateOut.checkMs = now
-    local ok, line = pcall(Twin.stateLine)
+    local ok, line = pcall(Twin.stateLine, nil, true)
     if not (ok and line) then return end
     if line ~= TD.stateOut.line or now - TD.stateOut.sentMs > 10000 then
         TD.stateOut.line, TD.stateOut.sentMs = line, now
@@ -579,11 +579,12 @@ function TD.sendStateChanges(c, now, final)
     TD.prof("eq_state", t0)
     if not okS then return end
     for _, x in ipairs(sc) do
+        local suffix = x.version and ("\t" .. x.version) or ""
         if x.kind == "e" then
-            append(outFile, string.format("EF\t%d\t%s\t%s", now, x.slot, x.effects or ""))
+            append(outFile, string.format("EF\t%d\t%s\t%s", now, x.slot, x.effects or "") .. suffix)
             st.stateEfSent = (st.stateEfSent or 0) + 1
         else
-            append(outFile, string.format("EY\t%d\t%s\t%s\t%.2f", now, x.slot, x.kind, x.delta))
+            append(outFile, string.format("EY\t%d\t%s\t%s\t%.2f", now, x.slot, x.kind, x.delta) .. suffix)
             st.stateEySent = (st.stateEySent or 0) + 1
         end
     end
@@ -1145,6 +1146,7 @@ function TD.nativeTick()
     TD.nativeDoorWatch(tw)
     pcall(TD.ownDoorFlags, own)
     local now = M.nowMs()
+    if TD.drivenBy or Twin.restoreAt then Twin.checkOwnerRefit(own) end
     if tw and now - (TD.reconcileAt or 0) >= 100 then TD.reconcileAt = now pcall(TD.twinDoorReconcile, tw) end
 end
 -- The way out of a seat (owner, alpha 17: "getting out of the passenger seat must need aiming at the door + E, now E
@@ -4485,10 +4487,10 @@ local function applyTick()
             TD.music.checkMs = -1e9
         elseif t[1] == "EY" then
             -- the other player repaired / refuelled / charged a part of this side's car on its twin
-            st.lastEy = Twin.ownerState(t[3] or "", t[4] or "", tonumber(t[5])) st.stateEyDone = (st.stateEyDone or 0) + 1
+            st.lastEy = Twin.ownerState(t[3] or "", t[4] or "", tonumber(t[5]), tonumber(t[6])) st.stateEyDone = (st.stateEyDone or 0) + 1
         elseif t[1] == "EF" then
             -- the complete status-effect set after a repair, or from the side currently driving this side's car
-            st.lastEf = Twin.ownerEffects(t[3] or "", t[4] or "") st.stateEfDone = (st.stateEfDone or 0) + 1
+            st.lastEf = Twin.ownerEffects(t[3] or "", t[4] or "", tonumber(t[5])) st.stateEfDone = (st.stateEfDone or 0) + 1
         elseif t[1] == "Y" then
             takeLayoutLine(t)
         elseif t[1] == "G" and role == "host" then

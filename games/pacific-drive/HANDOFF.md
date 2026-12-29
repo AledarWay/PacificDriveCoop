@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-29 - door replacement during a loan, alpha23 pending
+
+Update both peers for door generation checks. carswitch now replaces the same door model in both directions and checks delayed damage, hinge protection and restoration. Passed 152 checks at 15 FPS with 120 ms lag, 40 ms jitter and 1% loss. Quick passed the door checks but flagged a fuel sample and a separate revisit failure.
+
 ## 2026-12-29 - fuel refresh and test diagnostics, alpha23 pending
 
 A periodic FUEL snapshot could overwrite guest siphoning between polls. Replayed

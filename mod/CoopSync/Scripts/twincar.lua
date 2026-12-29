@@ -168,6 +168,7 @@ function M.setDriven(car, on, vel, parked)
         if on then M.reseatDoors(car) end
     elseif on then
         -- The physics step after handback can still deliver a queued break.
+        M.checkOwnerRefit(car, true)
         M.alignOwnerHinges(car)
         M.restoreAt = os.clock() + 0.35
     else
@@ -554,6 +555,7 @@ local function withPartCar(car, slot, fn, ...)
     return done
 end
 
+local holdingOwnerDoors, checkRefitAt = false, nil
 local function fillCarSlot(car, cont, slot, want, outer)
     local done = withPartCar(car, slot, fillSlot, cont, slot, want, outer)
     if done and slot:match("^Car%.Equip%.Body%.Doors") then
@@ -563,6 +565,9 @@ local function fillCarSlot(car, cont, slot, want, outer)
             poseCache[receiver:GetAddress()] = nil
             if car and want and want ~= "-" and M.isTwin(car) then
                 M.refitHinge(car, slot)
+            elseif not car and holdingOwnerDoors then
+                M.holdOwnerHinges(receiver)
+                checkRefitAt = os.clock() + 0.1
             end
         end
     end
@@ -894,7 +899,30 @@ function M.twinStateSum(twin)
     return string.format("%.1f", s)
 end
 -- Owner side: its parts' state as one line (`cont`: another car's, as equipLine)
-function M.stateLine(cont)
+-- A refit can have the same archetype and context as its predecessor.
+-- Keep weak local identities. Only the per-slot generation goes on the wire.
+local doorVersions = {}
+local function doorVersion(slot, item)
+    local prev = doorVersions[slot]
+    local old = prev and CoopNative_Get(prev.handle)
+    if old and old:GetAddress() == item:GetAddress() then return prev.version end
+    local h = CoopNative_RefPath(Sync.ref(item))
+    if not h then return nil end
+    local version = prev and prev.version + 1 or 1
+    doorVersions[slot] = {handle = h, version = version}
+    if prev then
+        local own = M.ownCar()
+        if own then
+            poseCache[own:GetAddress()] = nil
+            if holdingOwnerDoors then
+                M.holdOwnerHinges(own)
+                checkRefitAt = os.clock() + 0.1
+            end
+        end
+    end
+    return version
+end
+function M.stateLine(cont, network)
     cont = cont or realContainer()
     if not (cont and cont:IsValid()) then return nil end
     local s, keys = stateOf(cont), {}
@@ -905,6 +933,9 @@ function M.stateLine(cont)
         local v, f = s[k].v, {}
         for i, kind in ipairs(KIND_ORDER) do f[i] = v[kind] and string.format(KIND_FMT[kind], v[kind]) or "" end
         f[8] = effectString(s[k].effects)
+        if network and k:match("^Car%.Equip%.Body%.Doors") then
+            f[9] = doorVersion(k, s[k].inst)
+        end
         parts[#parts + 1] = k .. "=" .. table.concat(f, ",")
     end
     return table.concat(parts, ";")
@@ -917,6 +948,7 @@ function M.parseState(s)
         local e = {}
         for i, kind in ipairs(KIND_ORDER) do e[kind] = tonumber(x[i]) end
         e.effects = parseEffects(x[8])
+        if k:match("^Car%.Equip%.Body%.Doors") then e.version = tonumber(x[9]) end
         t[k] = e
     end
     return t
@@ -940,12 +972,25 @@ function M.applyState(twin, want)
     e.statePending = e.statePending or {}
     -- (driven here: this side's values are the car's - M.watchState sends them; an owner's line from before the hit
     -- set here first would have wiped the hit before it was seen)
-    if e.state and next(e.state) and M.drivenHere(twin) then M.stateStats.heldDriven = (M.stateStats.heldDriven or 0) + 1 return 0 end
+    e.versions = e.versions or {}
+    if next(e.state) and M.drivenHere(twin) then
+        -- Preserve the driver's unsent wear everywhere except a new door.
+        local fresh = {}
+        for slot, w in pairs(want) do
+            if w.version and w.version > (e.versions[slot] or 1) then fresh[slot] = w end
+        end
+        M.stateStats.heldDriven = (M.stateStats.heldDriven or 0) + 1
+        if not next(fresh) then return 0 end
+        want = fresh
+    end
     local now, n = os.clock(), 0
     for slot, cur in pairs(stateOf(cont)) do
         local w = want[slot]
         local p = e.statePending[slot]
-        if w and not (p and now - p < PENDING_S) then
+        local version = e.versions[slot] or 0
+        local replaced = w and w.version and w.version > math.max(version, 1)
+        if w and (not w.version or w.version >= version) and (replaced or not (p and now - p < PENDING_S)) then
+            if w.version then e.versions[slot] = w.version end
             local seen = {}
             for kind, c in pairs(cur.comps) do
                 local x, have = w[kind], cur.v[kind]
@@ -1018,6 +1063,9 @@ function M.watchState(twin, final)
         if math.abs(delta) > 0.0001 then out[#out + 1] = { slot = slot, kind = "f", delta = delta } end
     end
     e.fuelTransfers = nil
+    for _, change in ipairs(out) do
+        change.version = e.versions and e.versions[change.slot]
+    end
     M.stateStats.local_ = M.stateStats.local_ + #out
     return out
 end
@@ -1041,12 +1089,13 @@ function M.noteFuel(twin, comp, amount)
     return false
 end
 -- Owner side: the other player repaired / refuelled / charged (or siphoned) a part of this car on its twin
-function M.ownerState(slot, kind, delta)
+function M.ownerState(slot, kind, delta, version)
     local cont = realContainer()
     local k = KINDS[kind]
     if not (cont and cont:IsValid() and k and delta) then return "bad" end
     local sl = cont:GetSlot(FName(slot))
     if not (sl and sl:IsValid() and sl.Items:GetArrayNum() > 0) then return "empty slot" end
+    if version and slot:match("^Car%.Equip%.Body%.Doors") and version ~= doorVersion(slot, sl.Items[1]) then return "old door" end
     local comps = partComps(sl.Items[1])
     local c = comps and comps[kind]
     if not c then return "no component" end
@@ -1058,11 +1107,12 @@ function M.ownerState(slot, kind, delta)
     if not ok then M.stateStats.errors = M.stateStats.errors + 1 return "failed: " .. tostring(err) end
     return "ok"
 end
-function M.ownerEffects(slot, s)
+function M.ownerEffects(slot, s, version)
     local cont = realContainer()
     if not (cont and cont:IsValid()) then return "no car container" end
     local sl = cont:GetSlot(FName(slot))
     if not (sl and sl:IsValid() and sl.Items:GetArrayNum() > 0) then return "empty slot" end
+    if version and slot:match("^Car%.Equip%.Body%.Doors") and version ~= doorVersion(slot, sl.Items[1]) then return "old door" end
     local n = applyEffects(sl.Items[1], parseEffects(s))
     M.stateStats.owner = M.stateStats.owner + 1
     return "ok " .. tostring(n)
@@ -1916,6 +1966,7 @@ end
 -- Never attach an old callback to a replacement part.
 local heldHinges = {}
 function M.holdOwnerHinges(car)
+    holdingOwnerDoors = true
     for n = 1, 6 do
         local d = M.door(car, n)
         if d then pcall(function()
@@ -1933,6 +1984,15 @@ function M.holdOwnerHinges(car)
             end
         end) end
     end
+end
+-- The item changes before its actor finishes attaching and binding the
+-- break delegate. Resolve the current car again on the next game ticks.
+function M.checkOwnerRefit(car, force)
+    if not (holdingOwnerDoors and checkRefitAt and car) then return end
+    if not force and os.clock() < checkRefitAt then return end
+    checkRefitAt = nil
+    poseCache[car:GetAddress()] = nil
+    M.holdOwnerHinges(car)
 end
 function M.alignOwnerHinges(car, lostDriver)
     if not car then return end
@@ -1961,12 +2021,15 @@ function M.alignOwnerHinges(car, lostDriver)
     end
 end
 function M.restoreOwnerHinges(car)
+    M.checkOwnerRefit(car, true)
+    holdingOwnerDoors, checkRefitAt = false, nil
     M.restoreAt = nil
     M.alignOwnerHinges(car)
     for _, entry in ipairs(heldHinges) do
         pcall(function()
             local d = CoopNative_Get(entry.h)
-            if not d then return end
+            local current = car and M.door(car, entry.slot)
+            if not (d and current and d:GetAddress() == current:GetAddress()) then return end
             local pc = d.PhysicsConstraint
             pc.OnConstraintBroken:Add(d, entry.fn)
         end)

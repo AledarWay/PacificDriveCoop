@@ -10,6 +10,7 @@ Pause menu:
 - Leaving co-op with the menu open restores solo pause even if a late unpause occurs.
 
 World sync:
+- Replacement doors keep their own health and hinge protection while the other player drives.
 - Periodic fuel updates no longer overwrite a guest's recent barrel or canister change.
 - Added a safeguard against a parked car pitching forward when a partner takes the wheel.
 - Replaced doors refresh their hinges on the remote car. Wheel and door repairs now

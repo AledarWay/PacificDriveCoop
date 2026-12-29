@@ -44,13 +44,25 @@ return function(arm, amount)
                 pc:SetConstrainedComponents(car.Chassis, none, d.MainMesh, none)
                 pc:SetLinearBreakable(true, 1)
                 d.MainMesh:SetPhysicsLinearVelocity({ X = 0, Y = 0, Z = 150 }, false, none)
-                Dev.after(120, function()
+                -- Observe the break up to the handback repair, including
+                -- the instant before it runs on a slow frame.
+                local restore = T.restoreOwnerHinges
+                local test = CSW_DAMAGE
+                local function observe()
                     local door = CoopNative_Get(handle)
                     if not door then return end
                     local joint = door.PhysicsConstraint
-                    CSW_DAMAGE.broken = joint:IsBroken()
-                    joint:SetLinearBreakable(false, 0)
-                end)
+                    test.broken = test.broken or joint:IsBroken()
+                    if test.broken then joint:SetLinearBreakable(false, 0) end
+                end
+                T.restoreOwnerHinges = function(owner)
+                    T.restoreOwnerHinges = restore
+                    observe()
+                    local door = CoopNative_Get(handle)
+                    if door then door.PhysicsConstraint:SetLinearBreakable(false, 0) end
+                    restore(owner)
+                end
+                Dev.after(120, observe)
             end
         end
         return "armed"

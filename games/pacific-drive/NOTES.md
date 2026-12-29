@@ -5327,3 +5327,7 @@ Boot diagnostics now retain client stderr. Gear sampling covers four seconds
 frame by frame (60 samples under lag). Final Quick 49/50. Carswitch did not
 observe the forced host hinge break at 120 ms, both final hinges intact.
 Unchanged retry 150/150. Monitor this injection separately from real damage.
+
+## 2026-12-29 - door replacement during a loan
+
+Before the fix both replacements showed 01000 instead of 00000. Health fell to 19/30 and 14.1/19. A synchronous rebind alone missed late initialization under lag. Keep the delayed recheck and the pre-restore break probe.
