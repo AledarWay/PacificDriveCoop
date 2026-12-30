@@ -35,24 +35,9 @@ if op == "where" then
     end
     local world, hp = "-", "-"
     pcall(function() world = pawn:GetWorld():GetFName():ToString() end)
-    -- (the character's health: a travel home in the middle of a run - death or not?)
-    -- (the character's own health component class is not known: any component with Health in its class name)
+    -- Player health belongs to the game instance, not the current pawn.
     pcall(function()
-        local comps = pawn:K2_GetComponentsByClass(StaticFindObject("/Script/Engine.ActorComponent"))
-        -- (a plain Lua table here: comps:ForEach threw every probe, hp stayed "-")
-        local list = {}
-        if type(comps) == "table" then for _, e in ipairs(comps) do list[#list + 1] = e end
-        else comps:ForEach(function(_, e) list[#list + 1] = e:get() end) end
-        for _, c in ipairs(list) do
-            local n = c:GetClass():GetFName():ToString()
-            if hp == "-" and n:find("Health") then
-                for _, f in ipairs({ "HC_GetHealth", "GetHealth", "GetCurrentHealth" }) do
-                    local ok, v = pcall(function() return c[f](c) end)
-                    if ok and type(v) == "number" then hp = string.format("%.0f", v) break end
-                end
-                if hp == "-" then hp = "?" .. n end
-            end
-        end
+        hp = string.format("%.2f", FindFirstOf("BP_ResourceManager_C").PlayerHealth.Current)
     end)
     return string.format("where=%s seat=%s cars=%.0f to_twin=%.0f world=%s hp=%s", w, seat, d, pd, world, hp)
 elseif op == "regroup" then

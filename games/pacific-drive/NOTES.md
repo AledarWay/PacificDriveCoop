@@ -5343,3 +5343,8 @@ In chan-20261230-033928 the owner sent FuelReserve 20.9 but GasCap 20.0. Under l
 ## 2026-12-30 - passenger fuel drain and fractional withdrawals
 
 Twelve 0.006 withdrawals used to send 12 x 0.01. With the engine off the new test measured 10.87 to 10.80 for 0.071995 withdrawn. Precision alone left a 7.4 vs 15.1 tank difference in soak while the guest sat in seat 3. Passenger suppression allowed owner snapshots through. Earlier soak also reported a computer light mismatch. Monitor seat 3 bot exit attempts that hit the front wheel.
+
+## 2026-12-30 - guest garage return
+
+The original 110118 run and controlled KillPlayer both selected DS_ReturnRun_Fail_BeforeQ02_FirstDeath_TheCarWas. No old HP samples exist. In soak 183346 the guest fell from 95.04 to 1.19, then zero at 18:54:00 and 20 two seconds later, with RB_Garage on the next poll. The last damage source is unknown. A controlled kill can go straight to 20 between samples. Record actual depletion separately and keep early travel a failed soak. No gameplay change to death or inventory loss.
+Guest return 16/16 and death 18/18 with slot 9 reloads. Bots now interact with ExitDoor instead of the front wheel. Soak 190012 passed 30/30 state checks at 15 FPS and 120,40,1.

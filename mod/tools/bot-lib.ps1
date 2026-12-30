@@ -58,7 +58,7 @@ function Act($tag, $dir, $w, $otherW) {
             $e = Ops $dir 'interact' 'SOAK_MS = 100'; Start-Sleep 3
             "door $door (highlighted $h): $e -> " + (Ops $dir 'where')
         }
-        'leave' { (Send $dir "return CoopPlayers.botTwinLookAt('FrontLeftWheel_Mesh')") + ' | ' + (Ops $dir 'interact' 'SOAK_MS = 100') + ' -> ' + $(Start-Sleep 3; Ops $dir 'where') }
+        'leave' { (Probe $dir "CE_CAR = 'twin' CE_HL = 'ExitDoor'" 'car-e.lua') + ' -> ' + $(Start-Sleep 3; Ops $dir 'where') }
         'sit' { 'sits' }
         'drivetwin' { Ops $dir 'drivetwin' "SOAK_S = $(Fmt (Rnd 2 5)) SOAK_THR = $(Fmt (Rnd 0.5 1.0)) SOAK_STEER = $(Fmt (Rnd -0.6 0.6))" }
         'loot' { $only = @('open', 'take', 'pick')[$rng.Next(3)]; (Send $dir "BOT_SKIP = $($rng.Next(0, 6)) BOT_ONLY = '$only' $(Get-Content "$t\cmds\bot-actions.lua" -Raw)") -replace "`n", ' ' }

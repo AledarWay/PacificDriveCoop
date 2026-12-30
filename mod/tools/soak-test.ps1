@@ -57,6 +57,11 @@ Log ("seats: host " + (Send $hd "return CoopPlayers.removeSeatDevice(3)") + " | 
 Store $hd 'add' $FAB 3 | Out-Null; Store $cd 'add' $STEEL 3 | Out-Null
 Send $hd "local im = FindFirstOf('BP_InventoryManager_C') im:GiveItemToPlayer(StaticFindObject('$FAB')) im:GiveItemToPlayer(StaticFindObject('$STEEL')) return 'given'" | Out-Null
 Send $cd "local im = FindFirstOf('BP_InventoryManager_C') im:GiveItemToPlayer(StaticFindObject('$STEEL')) im:GiveItemToPlayer(StaticFindObject('$FAB')) return 'given'" | Out-Null
+foreach ($side in 'host','guest') {
+    $dir = if ($side -eq 'host') { $hd } else { $cd }
+    $initial = Probe $dir "HEALTH_TRACE_PATH = '$(P $out)/hp-$side.txt'" 'health-trace.lua'
+    Log "$side initial health $initial"
+}
 StateCheck 0
 
 # ---- the session
@@ -67,7 +72,14 @@ while (((Get-Date) - $t0).TotalMinutes -lt $Minutes -and -not $script:dead) {
     # a travel (home: death, the zone's end) ends the session: the game logs kept, the last rounds' health shown
     if ($round -eq 1) { $script:world0 = $hw.world }
     foreach ($x in @(@{ t = 'host'; w = $hw }, @{ t = 'guest'; w = $gw })) {
-        if ($x.w.world -and $x.w.world -ne '-' -and $x.w.world -ne $script:world0) { $script:dead = "$($x.t) travelled to $($x.w.world) (health $($x.w.hp), last seen $($script:lastHp[$x.t]))" }
+        if ($x.w.world -and $x.w.world -ne '-' -and $x.w.world -ne $script:world0) {
+            $reason = 'cause unknown'
+            $trace = Get-Content "$out\hp-$($x.t).txt" -ErrorAction SilentlyContinue
+            if ($x.w.world -eq 'RB_Garage' -and ($trace -match ' depleted$')) {
+                $reason = 'health depleted before garage return'
+            }
+            $script:dead = "$($x.t) travelled to $($x.w.world) ($reason, health $($x.w.hp), last seen $($script:lastHp[$x.t]))"
+        }
         $script:lastHp[$x.t] = $x.w.hp
     }
     if ($script:dead) { break }

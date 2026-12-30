@@ -35,7 +35,7 @@ function CarDiff($other) {
     return [pscustomobject]@{ Before = $a.Count; After = $b.Count; Gone = $gone; New = @($rest) }
 }
 function ShowDiff($d) { ($d.Gone | Select-Object -First 4 | ForEach-Object { "    - $_".Substring(0, [math]::Min(220, "    - $_".Length)) }) + ($d.New | Select-Object -First 4 | ForEach-Object { "    + $_".Substring(0, [math]::Min(220, "    + $_".Length)) }) }
-function SaveInfo() { $s = Get-Item "$cu\Saved\SaveGames\odsave1.sav" -ErrorAction SilentlyContinue; if ($s) { "$($s.LastWriteTime.ToString('HH:mm:ss.fff')) $($s.Length)" } else { "none" } }
+function SaveInfo() { $s = Get-Item "$cu\Saved\SaveGames\odsave9.sav" -ErrorAction SilentlyContinue; if ($s) { "$($s.LastWriteTime.ToString('HH:mm:ss.fff')) $($s.Length)" } else { "none" } }
 
 # a guest profile from scratch every run (the host profile is reset by start-zone's new game anyway)
 Get-Process PenDriverPro-Win64-Shipping -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
@@ -78,6 +78,8 @@ $save0 = SaveInfo
 if ($Outcome -eq 'death') {
     "=== 3. the guest dies in the host's zone (carrying 30 more items so a loss is practically certain)"
     "  give: " + (Send $cd "local im = FindFirstOf('BP_InventoryManager_C') local a = im.Inventory_Player.Slots[1].Items[1].Archetype for i = 1, 30 do pcall(function() im:GiveItemToPlayer(a) end) end return a:GetFName():ToString()")
+    $trace = "$cd/hp-death-$([guid]::NewGuid()).txt".Replace('\','/')
+    $initial = Send $cd "HEALTH_TRACE_PATH = '$trace' $(Get-Content "$t\cmds\health-trace.lua" -Raw)"
     $beforeDeath = Send $cd "$run return Run.inventory()"
     "  guest carries before dying: $beforeDeath"
     "  guest: " + (Send $cd "FindFirstOf('BP_MainCharacterManager_C'):KillPlayer() return 'KillPlayer called'")
@@ -94,6 +96,9 @@ Check "the game saved the guest's profile on arrival" ($save1 -ne $save0 -and $s
 $atHome = Send $cd "$run return Run.inventory()"
 "  guest carries at home: $atHome"
 if ($Outcome -eq 'death') {
+    $samples = @(Get-Content $trace -ErrorAction SilentlyContinue)
+    # KillPlayer can reset the resource directly to 20 without an observable zero.
+    Check "health trace records the drop after KillPlayer" ($initial -match '^100\.' -and ($samples -match ' hp=(0\.00 depleted|20\.00)$').Count -gt 0) ($samples -join ' | ')
     $bd = Items $beforeDeath; $ah = Items $atHome
     $n0 = 0; foreach ($v in $bd.Values) { $n0 += $v }; $n1 = 0; foreach ($v in $ah.Values) { $n1 += $v }
     Check "dying cost the guest part of what it carried (the game's penalty)" ($n1 -lt $n0 -and $n1 -ge 0) "carried $n0 before dying, $n1 at home"
@@ -120,7 +125,7 @@ function RestartGuest($label) {
     # send.ps1 checks this pid (start.log) to fail fast when the game dies
     Add-Content "$cd\start.log" "[client $(Get-Date -f HH:mm:ss)] pid $($p.Id) dir $cd (restart $label)"
     & "$t\wait-state.ps1" -State 1 -Dir $cd -TimeoutSec 120 | Select-Object -Last 1 | ForEach-Object { "  guest restarted ($label): $_" }
-    "  load: " + (Send $cd "FindFirstOf('BP_SaveGameManager_C'):UserLoadGame(1, 1, 0) return 'UserLoadGame(1, 1, 0) called'")
+    "  load: " + (Send $cd "FindFirstOf('BP_SaveGameManager_C'):UserLoadGame(9, 1, 0) return 'UserLoadGame(9, 1, 0) called'")
     & "$t\wait-state.ps1" -State 4 -Dir $cd -TimeoutSec 180 | Select-Object -Last 1 | ForEach-Object { "  guest loaded ($label): $_" }
     Start-Sleep 12 # the CoopSync mod completes the car ~6 s after the garage entry
 }
