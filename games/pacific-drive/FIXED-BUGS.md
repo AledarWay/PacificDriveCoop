@@ -17,6 +17,10 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-30 - wreck sockets and computer lights
+
+Loot could reattach a wreck part before the damage watcher saw the actor disappear. Protect recently hit missing sockets immediately, including detached actors that remain valid. Reapply computer LED values after local electronics updates.
+
 ## 2026-12-30 - passenger fuel drain and fractional withdrawals
 
 A passenger engine repeatedly sent Take Fuel deltas and kept the tank pending, blocking owner snapshots. Undo the manager debit without forwarding a second withdrawal for a passenger on that twin. Send fuel deltas with six decimal places. Long tests now compare effect paths as sets and honor requested network and FPS settings.

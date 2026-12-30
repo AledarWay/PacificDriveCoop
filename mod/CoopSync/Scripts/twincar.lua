@@ -1136,7 +1136,7 @@ end
 -- the twin.
 --   LI <time> <key>=<intensity>[h];...     owner -> the other side (h: hidden; changed: 5 a second at most, else 5 s)
 local LIGHT_CLS
-local lightCache = {} -- car address -> { at = clock, list = { { key, light path, headlight part path | nil, body } } }
+local lightCache = {} -- car address -> { at = clock, list = { { key, light path, headlight part path | nil, restore on electronics update } } }
 local function lightsOf(car, cont)
     local now = os.clock()
     local c = lightCache[car:GetAddress()]
@@ -1157,7 +1157,9 @@ local function lightsOf(car, cont)
             local head = #pc > 0 and a:GetClass():GetFName():ToString():find("Headlight", 1, true) and Sync.ref(a) or nil
             for i = 1, #pc do
                 local x = pc[i]:get()
-                list[#list + 1] = { slot .. "|" .. x:GetFName():ToString(), Sync.ref(x), head }
+                -- Local electronics overwrite the twin computer LEDs between LI packets.
+                list[#list + 1] = { slot .. "|" .. x:GetFName():ToString(), Sync.ref(x), head,
+                    slot == "Car.Equip.Internal.Computer" }
             end
         end
     end

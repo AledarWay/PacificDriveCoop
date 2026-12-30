@@ -14,6 +14,7 @@ World sync:
 - A parked guest outside a zone gate no longer accepts a transition event just because the gate is within five metres.
 - Fuel gauges at the gas cap use the same tank totals on both peers. Fuel transfers synchronize through the tanks only.
 - Passengers no longer cause an extra engine fuel debit. Small fuel withdrawals keep fractional precision.
+- Removed wreck parts stay off during synchronization. The other car's computer indicators retain the brightness sent by its owner.
 - Periodic fuel updates no longer overwrite a guest's recent barrel or canister change.
 - Added a safeguard against a parked car pitching forward when a partner takes the wheel.
 - Replaced doors refresh their hinges on the remote car. Wheel and door repairs now

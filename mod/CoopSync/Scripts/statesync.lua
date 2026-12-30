@@ -2548,11 +2548,10 @@ function WRK.hook()
         local p = comp:GetOwner()
         if p and p:IsValid() and p:IsA(WRK.partCls) then
             local w = p:GetAttachParentActor()
-            WRK.dirty[p:GetAddress()] = {
-                p = p, at = os.clock(),
-                wkey = (w and w:IsValid()) and tostring(w:GetAddress()) or nil,
-                sock = Loot.sockOf(p),
-            }
+            if not (w and w:IsValid()) then return end
+            local k = Sync.ref(w) .. "\t" .. Loot.sockOf(p)
+            WRK.dirty[k] = { ref = Sync.ref(p), at = os.clock() }
+            WRK.mine[k] = os.clock()
         end
     end
     if WRK.hooked then return end
@@ -2595,19 +2594,21 @@ function WRK.tick()
     if not (WRK.partCls and WRK.partCls:IsValid() and WRK.hcCls and WRK.hcCls:IsValid()) then return end
     local now = os.clock()
     -- (the hit's effect shows on the next frames: a hit part is read for WATCH_S after its last hit)
-    for addr, e in pairs(WRK.dirty) do
-        if not e.p:IsValid() then
+    for k, e in pairs(WRK.dirty) do
+        local p = Sync.deref(e.ref)
+        local parent = p and p:GetAttachParentActor()
+        if not (parent and parent:IsValid() and Sync.ref(parent) .. "\t" .. Loot.sockOf(p) == k) then
             -- it broke off from this side's own hits (never from WRK.apply's SetHealth/SetBreakHealth, which
             -- doesn't fire Process Damage Message): lootsync must not reattach it from a stale host spec
             -- before the host's own break - still pending the WPH round trip - catches up (part-break-test
             -- "the part broke off" failing with a fresh random health instead of staying gone, 2026-11-14)
-            if e.wkey and e.sock then WRK.brokenHere[e.wkey .. "\t" .. e.sock] = now end
-            WRK.dirty[addr] = nil
+            WRK.brokenHere[k] = now
+            WRK.dirty[k] = nil
         elseif now - e.at > WRK.WATCH_S then
-            WRK.dirty[addr] = nil
+            WRK.dirty[k] = nil
         else
-            WRK.mine[addr] = now
-            pcall(WRK.sendPart, e.p, false)
+            WRK.mine[k] = now
+            pcall(WRK.sendPart, p, false)
         end
     end
     for k, at in pairs(WRK.brokenHere) do if now - at > 20 then WRK.brokenHere[k] = nil end end
@@ -2665,21 +2666,21 @@ function WRK.apply(t)
     end
     local h, b = tonumber(t[4]), tonumber(t[5])
     if not (h and b) then return "bad" end
-    -- (parts by wreck address and socket, built at most every 5 s or when one is missing: the host's full list is
+    -- (parts by world-local wreck path and socket, built at most every 5 s or when one is missing: the host's full list is
     -- 169 lines)
-    local k = tostring(w:GetAddress()) .. "\t" .. t[3]
-    local p = WRK.index and WRK.index[k]
+    local k = Sync.ref(w) .. "\t" .. t[3]
+    local p = WRK.index and Sync.deref(WRK.index[k])
     if not (p and p:IsValid()) and os.clock() - (WRK.indexAt or -1e9) > 5 then
         WRK.indexAt, WRK.index = os.clock(), {}
         for _, x in ipairs(FindAllOf("LootableTemplatePart") or {}) do
             local par = x:IsValid() and x:GetAttachParentActor()
-            if par and par:IsValid() then WRK.index[tostring(par:GetAddress()) .. "\t" .. Loot.sockOf(x)] = x end
+            if par and par:IsValid() then WRK.index[Sync.ref(par) .. "\t" .. Loot.sockOf(x)] = Sync.ref(x) end
         end
-        p = WRK.index[k]
+        p = Sync.deref(WRK.index[k])
     end
     do
         if p and p:IsValid() then
-            if os.clock() - (WRK.mine[p:GetAddress()] or -1e9) < WRK.HOLD_S then return "mine" end
+            if os.clock() - (WRK.mine[k] or -1e9) < WRK.HOLD_S then return "mine" end
             local ch, cb, hc = WRK.values(p)
             if not ch then return "nohealth" end
             if not hc.CanBeBreaking then hc.CanBeBreaking = true end
@@ -2694,11 +2695,12 @@ function WRK.apply(t)
     return "nopart"
 end
 -- lootsync: is `socket` on wreck `a` one this side just broke off itself, within the last 20 s (still
--- waiting on the host's own break to catch up)? Keyed by the wreck's own address, so it needs no host/guest
--- key translation.
+-- waiting on the host's own break to catch up)? Loot can see the empty socket before the
+-- next wreck tick, or while the detached actor is still valid. Keep it empty in either case.
 function WRK.brokenLocally(a, socket)
     if not (a and a:IsValid()) then return false end
-    return WRK.brokenHere[tostring(a:GetAddress()) .. "\t" .. socket] ~= nil
+    local k = Sync.ref(a) .. "\t" .. socket
+    return WRK.brokenHere[k] ~= nil or WRK.dirty[k] ~= nil
 end
 end
 
@@ -3450,7 +3452,7 @@ function M.start(syncModule, r, channelDir, hostListPath)
     -- (the host's first full list 3 s in: the guest imported the host's parts before this start, with its own health)
     W.dirty, W.mine, W.last, W.index, W.allAt, W.sent, W.applied = {}, {}, {}, nil, os.clock() - W.ALL_S + 3, 0, 0
     W.sweepAt, W.breakable, W.missed, W.missedAt, W.lateApplied = -1e9, 0, {}, nil, 0
-    W.brokenHere = {}
+    W.brokenHere, W.indexAt = {}, nil
     local okK, eK = pcall(hookKnocks)
     if not okK then err("knock hooks: " .. tostring(eK)) end
     if not okX then err("exit hook: " .. tostring(eX)) end

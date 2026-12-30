@@ -5348,3 +5348,7 @@ Twelve 0.006 withdrawals used to send 12 x 0.01. With the engine off the new tes
 
 The original 110118 run and controlled KillPlayer both selected DS_ReturnRun_Fail_BeforeQ02_FirstDeath_TheCarWas. No old HP samples exist. In soak 183346 the guest fell from 95.04 to 1.19, then zero at 18:54:00 and 20 two seconds later, with RB_Garage on the next poll. The last damage source is unknown. A controlled kill can go straight to 20 between samples. Record actual depletion separately and keep early travel a failed soak. No gameplay change to death or inventory loss.
 Guest return 16/16 and death 18/18 with slot 9 reloads. Bots now interact with ExitDoor instead of the front wheel. Soak 190012 passed 30/30 state checks at 15 FPS and 120,40,1.
+
+## 2026-12-30 - wreck sockets and computer lights
+
+Failed wreck stream went from Trunk 0/13.2 back to fresh health 8.8. Key damage tracking by local wreck path and socket and resolve parts per frame. Check both replicas beyond the guard and a full broadcast. The GreenLight2 probe reproduced 21.1 instead of the transmitted 58.8 before the fix and restored 58.8 after it. During the fatal soak, moving damage values briefly disagreed. Final soak had no differences.

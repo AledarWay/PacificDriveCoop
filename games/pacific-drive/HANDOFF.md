@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-30 - wreck sockets and computer lights, alpha23 pending
+
+Guest travel was reproduced after health reached zero. Preserve normal death. Both reload tests pass on slot 9. See NOTES for evidence. Wreck removal 9/9, journey 21/21, carswitch 169/169 under lag. Quick 48/50. Separate unchanged reruns passed carswitch 169/169 and F7 4/4. Monitor intermittent F7 close and forced hinge failure.
+
 ## 2026-12-30 - passenger fuel drain and fractional withdrawals, alpha23 pending
 
 Quick 49/50. part-break left Trunk at 0/0 on both machines, unchanged retry 8/8. Monitor that and one soak return to RB_Garage. Journey 21/21 at 15 FPS and 120,40,1 before passenger change. Final soak with those settings passed 25/25 state checks over 74 rounds. Recheck on two PCs.

@@ -91,6 +91,11 @@ Start-Sleep 2
 $h = Parts $hd; $g = Parts $cd
 Check "guest: the host's sawing shows on its copy" ($h[$p2].h -lt $h0 -and $g.ContainsKey($p2) -and [math]::Abs($g[$p2].h - $h[$p2].h) -le 0.2) "host $p2=$($h[$p2].h)/$($h[$p2].bh) (was $h0) | guest $($g[$p2].h)/$($g[$p2].bh)"
 
+# Wait past the 20 s local guard and a full 30 s wreck broadcast.
+Start-Sleep 32
+$h = Parts $hd; $g = Parts $cd
+Check "the socket stays empty after a full refresh on both sides" ($h.ContainsKey($p2) -and $g.ContainsKey($p2) -and -not $h.ContainsKey($p1) -and -not $g.ContainsKey($p1)) "host $(Fmt $h) guest $(Fmt $g)"
+
 "=== 5. no errors"
 $stat = "local W = CoopSyncWreck return string.format('sent=%d applied=%d late=%d breakable=%d', W.sent or 0, W.applied or 0, W.lateApplied or 0, W.breakable or 0)"
 "  host: " + (Send $hd $stat) + " | guest: " + (Send $cd $stat)

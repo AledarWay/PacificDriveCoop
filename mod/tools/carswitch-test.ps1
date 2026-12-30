@@ -272,6 +272,34 @@ $h1 = Metrics $hd 'own'; $c1 = Metrics $cd 'own'
 $h1w = Metrics $hd 'twin'; $c1w = Metrics $cd 'twin' # this side's view of the other's car
 CompareSync "phase 1, host's car" $h1 $c1w
 CompareSync "phase 1, guest's car" $c1 $h1w
+# Reproduce local electronics overwriting the remote computer lamp between LI packets.
+$computer = Send $hd @'
+local T = CoopPlayers.twinModule()
+for _, car in ipairs(FindAllOf("BP_PlayerCarNew_C") or {}) do
+    if car:IsValid() and T.isTwin(car) then
+        local cont = T.twinContainer(car)
+        local old = T.lightLine(car, cont)
+        local line, n = old:gsub("Car%.Equip%.Internal%.Computer|GreenLight2=[^;]+", "Car.Equip.Internal.Computer|GreenLight2=58.8")
+        if n ~= 1 then return "missing lamp" end
+        local part = cont:GetSlot(FName("Car.Equip.Internal.Computer")).Items[1]:GetActorManifestation()
+        local lights = part:K2_GetComponentsByClass(StaticFindObject("/Script/Engine.LightComponent"))
+        for i = 1, #lights do
+            local lamp = lights[i]:get()
+            if lamp:GetFName():ToString() == "GreenLight2" then
+                T.applyLights(car, line)
+                lamp:SetIntensity(21.1)
+                local before = lamp.Intensity
+                CoopSyncCarLightHook.on(car)
+                local after = lamp.Intensity
+                T.applyLights(car, old)
+                return string.format("%.1f -> %.1f", before, after)
+            end
+        end
+    end
+end
+return "no computer"
+'@
+Check "computer lamp recovers on the electronic update without another packet" ($computer -eq '21.1 -> 58.8') $computer
 ExitOwn $hd 'host'; ExitOwn $cd 'guest'
 foreach ($dir in $hd,$cd) { if ((InCar $dir) -eq 'false') { StepAwayFromOwn $dir | Out-Null } }
 Start-Sleep 3
