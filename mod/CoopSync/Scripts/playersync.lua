@@ -5161,7 +5161,11 @@ function M.start(syncModule, r, channelDir, opts)
     TD.tuning = dofile(Sync.DIR .. "tuning.lua")
     -- (the other's car's gas cap: its own tanks, siphoned and filled - gascap.lua)
     TD.gascap = dofile(Sync.DIR .. "gascap.lua")
-    pcall(TD.gascap.start, function(car) return Twin.isTwin(car) end, function(...) return Twin.noteFuel(...) end)
+    pcall(TD.gascap.start, function(car) return Twin.isTwin(car) end, function(...) return Twin.noteFuel(...) end,
+        function(car)
+            local own = not M.stopped and TD.native and M.ownCarActor()
+            return own and own:IsValid() and own:GetAddress() == car:GetAddress()
+        end)
     Native.ownCar = function() return Twin.ownCar() end
     -- a car's door flags from its doors (the own car: open = the door simulates; the other's: posed open by its owner)
     Native.stayParked = function(dn, o, fn)

@@ -17,6 +17,10 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-30 - tank totals and late join status
+
+The owner cap reported whole units while the twin summed fractional tank values. Replicating both cap and tank also generated redundant EY fuel messages. Exclude the derived cap from part state and read actual tanks on both co-op cars. Ten test scripts now retry a missing status file during replacement.
+
 ## 2026-12-30 - false guest exit on revisit
 
 A transition event accepted a guest drifting outside the gate on Forest 15. Limit event padding to 300 ms of horizontal travel up to 5 m. Strict volume and swept checks are unchanged. Revisit tests the recorded scaled box and checks that the guest remains in play.

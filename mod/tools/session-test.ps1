@@ -16,7 +16,7 @@ function Send($dir, [string]$code, [switch]$Session) {
     (((& "$t\send.ps1" -File $f -Dir $dir -TimeoutSec 120 -Session:$Session) -split "`r?`n" | Where-Object { $_ -match '^(OK|RUNTIME|COMPILE)' }) -join ' ') -replace '^OK ', ''
 }
 function KV($s) { $h = @{}; foreach ($kv in ($s -split ' ')) { $k, $v = $kv -split '=', 2; if ($v -ne $null) { $h[$k] = $v } }; $h['raw'] = $s; $h }
-function Status($chan) { KV ((Get-Content "$chan\status.txt" -ErrorAction SilentlyContinue | Select-Object -First 1) -as [string]) }
+. "$PSScriptRoot\session-status.ps1"
 # (the game reads these files on its own; a write that meets its read is refused: try again)
 function AddRetry([string]$file, [string]$text) {
     for ($i = 0; $i -lt 20; $i++) { try { Add-Content $file $text -Encoding ascii -ErrorAction Stop; return } catch { Start-Sleep -Milliseconds 100 } }

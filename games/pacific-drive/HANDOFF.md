@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-30 - tank totals and late join status, alpha23 pending
+
+Quick 50/50. At 15 FPS and 120,40,1, carswitch 168/168, gascap 5/5 and startflow 30/30. The cap readout is checked separately from tank state. The missing zs symptom was in the test reader. No save format change.
+
 ## 2026-12-30 - false guest exit on revisit, alpha23 pending
 
 Gates, revisit and nextzone passed 43/43. nextzone passed 23/23 at 15 FPS with 120 ms lag, 40 ms jitter and 1% loss. Quick passed 48/50. Separate unchanged reruns passed startflow 30/30 and carswitch 152/152. Keep investigating intermittent missing host zs and phase 4 host GasCap fuel (20 vs 21.1 and 21.2 in two Quick runs). No tolerance change.

@@ -863,7 +863,10 @@ function M._partComps(it)
         local x = a:GetComponentByClass(c)
         -- (not the charge port's: its battery is the local car's batteries added up - GetBatteryStatus / ModifyBattery
         -- overridden - so on the twin it read the own car, and setting it did nothing; soak test 2026-10-28)
-        if x and x:IsValid() and not (k == "b" and x:GetClass():GetFName():ToString() == "BP_BatteryComponent_ChargePort_C") then t[k] = x end
+        -- The cap is a derived tank total too. Never send or apply a second fuel delta for it.
+        if x and x:IsValid()
+            and not (k == "b" and x:GetClass():GetFName():ToString() == "BP_BatteryComponent_ChargePort_C")
+            and not (k == "f" and x:GetClass():GetFName():ToString() == "BP_FuelableComponent_GasCap_C") then t[k] = x end
     end
     if t.h then t.i, t.r, t.u, t.k = t.h, t.h, t.h, t.h end -- (the visual damage, the break health: the health component's)
     return t

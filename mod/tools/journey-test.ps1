@@ -32,7 +32,7 @@ function Send($dir, [string]$code, [int]$sec = 90, [switch]$Dev) {
 function P($p) { $p.Replace('\', '/') }
 function KV($s) { $h = @{}; foreach ($kv in ("$s" -split '\s+')) { $k, $v = $kv -split '=', 2; if ($v -ne $null) { $h[$k] = $v } }; $h['raw'] = "$s"; $h }
 . "$t\bot-lib.ps1"
-function Status($chan) { KV ((Get-Content "$chan\status.txt" -ErrorAction SilentlyContinue | Select-Object -First 1) -as [string]) }
+. "$PSScriptRoot\session-status.ps1"
 function WaitFor($chan, [scriptblock]$cond, [int]$sec) {
     $end = (Get-Date).AddSeconds($sec)
     do { $s = Status $chan; if (& $cond $s) { return $s }; Start-Sleep 3 } while ((Get-Date) -lt $end)

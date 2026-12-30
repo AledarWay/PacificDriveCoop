@@ -48,21 +48,25 @@ local function status(fc)
     return tonumber(t[1].Fuel) or 0, tonumber(t[2]["Fuel Capacity"]) or 0
 end
 -- the cap's car when it is the other's twin (else nil: the own car's cap is the game's)
-local function otherCap(ctx)
+local function otherCap(ctx, readOnly)
     local cap = ctx:get()
     if cap:GetClass():GetFName():ToString() ~= "BP_FuelableComponent_GasCap_C" then return nil end
     local car = cap.CarActor
     if car and car:IsValid() and G.isTwin and G.isTwin(car) then return cap end
+    -- While lending our car the manager can point at a different vehicle.
+    -- Read the real tanks for both views. Transfers still use the twin hooks only.
+    if readOnly and car and car:IsValid() and G.isOwn and G.isOwn(car) then return cap end
     return nil
 end
 local function manager() return (CoopSyncFirst or FindFirstOf)("BP_CarManager_C") end
 
 function G.onStatus(ctx, fuel, cap, pct, multi, empty, full, inf)
     local ok, e = pcall(function()
-        local c = otherCap(ctx)
+        local c = otherCap(ctx, true)
         if not c then return end
         local f, m = 0, 0
         for _, fc in ipairs(tankComps(c)) do local a, b = status(fc) f, m = f + a, m + b end
+        if m <= 0 and not G.isTwin(c.CarActor) then return end -- keep the game's result until tank actors are available
         fuel:set(f) cap:set(m) pct:set(m > 0 and f / m or 0) empty:set(f <= 0.001) full:set(m > 0 and f >= m - 0.001)
         G.stats.status = G.stats.status + 1
     end)
@@ -125,7 +129,8 @@ function G.onTake(ctx, amount, emptied, empty)
 end
 
 -- isTwin(car) -> true for the other's twin; the hooks once per Lua state (they call G.on*: a reloaded module replaces those)
-function M.start(isTwin, noteFuel)
+function M.start(isTwin, noteFuel, isOwn)
+    G.isOwn = isOwn
     G.isTwin, G.noteFuel = isTwin, noteFuel -- (in G: a module loaded again for its info keeps them)
     if G.hooked then return "gascap hooked before" end
     local Hooks = CoopSyncHook or dofile((debug.getinfo(1, "S").source:match("^@(.*[/\\])") or "./") .. "hooks.lua").hook

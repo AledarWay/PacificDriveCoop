@@ -67,7 +67,7 @@ function StepAwayFromOwn($dir) {
 # against the same 20 degree cutoff used by the game sync.
 # every readable car indicator at once: part health/fuel/battery/wear (stateLine), how many lamps are lit, and
 # which of the 5 doors are open - of the local player's OWN car, or of this side's view of the OTHER's (twin)
-$metricsFn = "local function CSW_metrics(which) local T = CoopPlayers.twinModule() local car if which == 'own' then car = T.ownCar() else for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if c:IsValid() and T.isTwin(c) then car = c end end end if not (car and car:IsValid()) then return 'NOCAR' end local cont if which == 'twin' then cont = T.twinContainer(car) if not cont then return 'NOCONTAINER' end end local st = T.stateLine(cont) or '' local li = T.lightLine(car, cont) or '' local lit = 0 for v, h in li:gmatch('=([%d.]+)(h?)') do if tonumber(v) > 0.5 and h == '' then lit = lit + 1 end end local doors = {} local k = StaticFindObject('/Script/Engine.Default__KismetMathLibrary') for n = 1,5 do local d=T.door(car,n) local rel=k:ComposeTransforms(d.MainMesh:K2_GetComponentToWorld(), k:InvertTransform(car:GetTransform())) local r=k:Quat_Rotator(rel.Rotation) doors[n]=math.max(math.abs(r.Yaw), math.abs(r.Pitch))>20 and 'T' or 'F' end return string.format('STATE[%s] LIT=%d DOORS=%s', st, lit, table.concat(doors)) end"
+$metricsFn = "local function CSW_metrics(which) local T = CoopPlayers.twinModule() local car if which == 'own' then car = T.ownCar() else for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if c:IsValid() and T.isTwin(c) then car = c end end end if not (car and car:IsValid()) then return 'NOCAR' end local cont if which == 'twin' then cont = T.twinContainer(car) if not cont then return 'NOCONTAINER' end end local st = T.stateLine(cont) or '' local capFuel = -1 for _, cap in ipairs(FindAllOf('BP_FuelableComponent_GasCap_C') or {}) do local parent = cap.CarActor if parent and parent:IsValid() and parent:GetAddress() == car:GetAddress() then local f = {} cap:GetFuelStatus(f,{},{},{},{},{},{}) capFuel = f.Fuel or -1 break end end local li = T.lightLine(car, cont) or '' local lit = 0 for v, h in li:gmatch('=([%d.]+)(h?)') do if tonumber(v) > 0.5 and h == '' then lit = lit + 1 end end local doors = {} local k = StaticFindObject('/Script/Engine.Default__KismetMathLibrary') for n = 1,5 do local d=T.door(car,n) local rel=k:ComposeTransforms(d.MainMesh:K2_GetComponentToWorld(), k:InvertTransform(car:GetTransform())) local r=k:Quat_Rotator(rel.Rotation) doors[n]=math.max(math.abs(r.Yaw), math.abs(r.Pitch))>20 and 'T' or 'F' end return string.format('STATE[%s] LIT=%d DOORS=%s CAP=%.2f', st, lit, table.concat(doors), capFuel) end"
 function Metrics($dir, [string]$which) { Send $dir "$metricsFn return CSW_metrics('$which')" }
 function ParseLine($s) {
     $m = @{}
@@ -99,11 +99,13 @@ function StateDiff($a, $b, [double]$eps = 1.0) {
     foreach ($k in $mb.Keys) { if (-not $ma.ContainsKey($k)) { $bad += "$k missing on this side" } }
     $bad
 }
-function MetricLine($s) { if ($s -match '^(STATE\[.*\]) LIT=(\d+) DOORS=(\w+)$') { @{ state = $Matches[1]; lit = [int]$Matches[2]; doors = $Matches[3] } } else { @{ state = ''; lit = -1; doors = '?????' } } }
+function MetricLine($s) { if ($s -match '^(STATE\[.*\]) LIT=(\d+) DOORS=(\w+) CAP=([-\d.]+)$') { @{ state = $Matches[1]; lit = [int]$Matches[2]; doors = $Matches[3]; cap = [double]$Matches[4] } } else { @{ state = ''; lit = -1; doors = '?????' } } }
 # compares this side's OWN car readout against the other side's TWIN-of-it readout: what should be the same car
 function CompareSync($label, $ownRaw, $twinRaw) {
     $o = MetricLine $ownRaw; $w = MetricLine $twinRaw
     $diff = @(StateDiff $o.state $w.state)
+    Check "${label}: gas cap totals agree independently of tank replication" ($o.cap -ge 0 -and $w.cap -ge 0 -and [math]::Abs($o.cap - $w.cap) -le 1.0) "owner=$($o.cap) twin=$($w.cap)"
+    Check "${label}: real fuel reserves replicated without duplicate cap fuel" ($o.state -match 'FuelReserve=,[0-9]' -and $w.state -match 'FuelReserve=,[0-9]' -and ($o.state + $w.state) -notmatch 'GasCap=[^,]*,[0-9]') ''
     Check "${label}: the other side's twin matches every part's health/fuel/battery/wear" ($diff.Count -eq 0) $(if ($diff.Count -eq 0) { "ok ($($o.state.Length) chars)" } else { ($diff | Select-Object -First 5) -join ' | ' })
     Check "${label}: the other side's twin shows the same lamps lit" ($o.lit -ge 0 -and $o.lit -eq $w.lit) "own lit=$($o.lit), twin lit=$($w.lit)"
     Check "${label}: the other side's twin shows the same doors open" ($o.doors -match '^[TF]{5}$' -and $o.doors -eq $w.doors) "own doors=$($o.doors), twin doors=$($w.doors)"

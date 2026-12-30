@@ -12,6 +12,7 @@ Pause menu:
 World sync:
 - Replacement doors keep their own health and hinge protection while the other player drives.
 - A parked guest outside a zone gate no longer accepts a transition event just because the gate is within five metres.
+- Fuel gauges at the gas cap use the same tank totals on both peers. Fuel transfers synchronize through the tanks only.
 - Periodic fuel updates no longer overwrite a guest's recent barrel or canister change.
 - Added a safeguard against a parked car pitching forward when a partner takes the wheel.
 - Replaced doors refresh their hinges on the remote car. Wheel and door repairs now

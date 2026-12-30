@@ -5335,3 +5335,7 @@ Before the fix both replacements showed 01000 instead of 00000. Health fell to 1
 ## 2026-12-30 - false guest exit on revisit
 
 Forest 15 second arrival near EnterExit4_14 had local Y 133 against extent 100 at scale 10.07. The guest moved about 70 cm before the event. The old fixed margin included this position. The regression checks drift, stationary boundary, fast travel and the upper cap. Verify slow approaches on two PCs.
+
+## 2026-12-30 - tank totals and late join status
+
+In chan-20261230-033928 the owner sent FuelReserve 20.9 but GasCap 20.0. Under lag the largest of eight independent cap differences was 0.29 after the change. The status reader retries missing lines only (10 attempts, 25 ms). A synthetic gap returned the fourth read and permanent absence returned empty without stale counters.
