@@ -5339,3 +5339,7 @@ Forest 15 second arrival near EnterExit4_14 had local Y 133 against extent 100 a
 ## 2026-12-30 - tank totals and late join status
 
 In chan-20261230-033928 the owner sent FuelReserve 20.9 but GasCap 20.0. Under lag the largest of eight independent cap differences was 0.29 after the change. The status reader retries missing lines only (10 attempts, 25 ms). A synthetic gap returned the fourth read and permanent absence returned empty without stale counters.
+
+## 2026-12-30 - passenger fuel drain and fractional withdrawals
+
+Twelve 0.006 withdrawals used to send 12 x 0.01. With the engine off the new test measured 10.87 to 10.80 for 0.071995 withdrawn. Precision alone left a 7.4 vs 15.1 tank difference in soak while the guest sat in seat 3. Passenger suppression allowed owner snapshots through. Earlier soak also reported a computer light mismatch. Monitor seat 3 bot exit attempts that hit the front wheel.

@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-30 - passenger fuel drain and fractional withdrawals, alpha23 pending
+
+Quick 49/50. part-break left Trunk at 0/0 on both machines, unchanged retry 8/8. Monitor that and one soak return to RB_Garage. Journey 21/21 at 15 FPS and 120,40,1 before passenger change. Final soak with those settings passed 25/25 state checks over 74 rounds. Recheck on two PCs.
+
 ## 2026-12-30 - tank totals and late join status, alpha23 pending
 
 Quick 50/50. At 15 FPS and 120,40,1, carswitch 168/168, gascap 5/5 and startflow 30/30. The cap readout is checked separately from tank state. The missing zs symptom was in the test reader. No save format change.

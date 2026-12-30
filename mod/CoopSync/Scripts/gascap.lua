@@ -111,6 +111,10 @@ function G.onTake(ctx, amount, emptied, empty)
         local m = manager()
         local back = tonumber(emptied:get()) or 0
         if back > 0 then m:RefuelAllFuelTanks(back, {}, {}) end
+        -- The passenger's local engine also calls Take Fuel. The driver
+        -- already pays for it. After undoing the manager debit, leave the
+        -- original return values alone and do not queue another tank delta.
+        if G.passenger and G.passenger(c.CarActor) then return end
         local left, got = tonumber(amount:get()) or 0, 0
         local isEmpty = true
         for _, fc in ipairs(tankComps(c)) do
@@ -129,7 +133,8 @@ function G.onTake(ctx, amount, emptied, empty)
 end
 
 -- isTwin(car) -> true for the other's twin; the hooks once per Lua state (they call G.on*: a reloaded module replaces those)
-function M.start(isTwin, noteFuel, isOwn)
+function M.start(isTwin, noteFuel, isOwn, passenger)
+    G.passenger = passenger
     G.isOwn = isOwn
     G.isTwin, G.noteFuel = isTwin, noteFuel -- (in G: a module loaded again for its info keeps them)
     if G.hooked then return "gascap hooked before" end

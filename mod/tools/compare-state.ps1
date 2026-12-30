@@ -28,13 +28,18 @@ function Vec([string]$s) { if (-not $s -or $s -eq '-') { return $null }; $p = $s
 function Dist($a, $b) { [math]::Sqrt(($a.X - $b.X) * ($a.X - $b.X) + ($a.Y - $b.Y) * ($a.Y - $b.Y) + ($a.Z - $b.Z) * ($a.Z - $b.Z)) }
 
 $sameStr = { param($x, $y) "$x" -eq "$y" }
-# parts: "h,f,b" each within 1 (a twin's part change under 0.5 is not applied: STATE_EPS)
+# Part state has seven numeric fields followed by unordered effect paths.
 $sameState = { param($x, $y)
     $p = "$x" -split ','; $q = "$y" -split ','
     if ($p.Count -ne $q.Count) { return $false }
     for ($i = 0; $i -lt $p.Count; $i++) {
         if ($p[$i] -eq '' -and $q[$i] -eq '') { continue }
         if ($p[$i] -eq '' -or $q[$i] -eq '') { return $false }
+        if ($i -eq 7) {
+            if ((($p[$i] -split '\+' | Sort-Object) -join '+') -cne (($q[$i] -split '\+' | Sort-Object) -join '+')) { return $false }
+            continue
+        }
+        if ($i -gt 7) { if ($p[$i] -cne $q[$i]) { return $false }; continue }
         if ([math]::Abs([double]$p[$i] - [double]$q[$i]) -gt 1.0) { return $false }
     }
     $true }

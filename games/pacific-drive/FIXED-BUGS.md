@@ -17,6 +17,10 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-30 - passenger fuel drain and fractional withdrawals
+
+A passenger engine repeatedly sent Take Fuel deltas and kept the tank pending, blocking owner snapshots. Undo the manager debit without forwarding a second withdrawal for a passenger on that twin. Send fuel deltas with six decimal places. Long tests now compare effect paths as sets and honor requested network and FPS settings.
+
 ## 2026-12-30 - tank totals and late join status
 
 The owner cap reported whole units while the twin summed fractional tank values. Replicating both cap and tank also generated redundant EY fuel messages. Exclude the derived cap from part state and read actual tanks on both co-op cars. Ten test scripts now retry a missing status file during replacement.

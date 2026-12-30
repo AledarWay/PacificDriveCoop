@@ -584,7 +584,10 @@ function TD.sendStateChanges(c, now, final)
             append(outFile, string.format("EF\t%d\t%s\t%s", now, x.slot, x.effects or "") .. suffix)
             st.stateEfSent = (st.stateEfSent or 0) + 1
         else
-            append(outFile, string.format("EY\t%d\t%s\t%s\t%.2f", now, x.slot, x.kind, x.delta) .. suffix)
+            -- A running engine can draw ~0.006 per poll through the cap.
+            -- Rounding each draw to hundredths overcharges the owner over time.
+            local fmt = x.kind == "f" and "%.6f" or "%.2f"
+            append(outFile, string.format("EY\t%d\t%s\t%s\t" .. fmt, now, x.slot, x.kind, x.delta) .. suffix)
             st.stateEySent = (st.stateEySent or 0) + 1
         end
     end
@@ -5165,6 +5168,11 @@ function M.start(syncModule, r, channelDir, opts)
         function(car)
             local own = not M.stopped and TD.native and M.ownCarActor()
             return own and own:IsValid() and own:GetAddress() == car:GetAddress()
+        end,
+        function(car)
+            if M.stopped or TD.driving or not inGhost or (inGhost.seat or 0) <= 1 then return false end
+            local seated = ghostOf(inGhost.tag)
+            return seated and seated:IsValid() and seated:GetAddress() == car:GetAddress()
         end)
     Native.ownCar = function() return Twin.ownCar() end
     -- a car's door flags from its doors (the own car: open = the door simulates; the other's: posed open by its owner)

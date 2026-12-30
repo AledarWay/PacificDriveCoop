@@ -71,6 +71,20 @@ $g4 = Tank $cd; $h4 = Tank $hd
 "  guest's car fuel: " + (Send $cd "local car = CoopPlayers.twinModule().ownCar() local arr = {} car:GetAttachedActors(arr, true) local o = {} for i = 1, #arr do local a = arr[i]:get() if a:IsValid() then local c = a:GetComponentByClass($FC) if c and c:IsValid() then local t = { {}, {}, {}, {}, {}, {}, {} } c:GetFuelStatus(t[1], t[2], t[3], t[4], t[5], t[6], t[7]) local sl = '?' pcall(function() sl = a:GetAttachParentSocketName():ToString() end) o[#o + 1] = a:GetClass():GetFName():ToString():gsub('BP_', '') .. '=' .. string.format('%.2f', tonumber(t[1].Fuel) or -1) end end end return table.concat(o, ' ')")
 Check "the guest's tank +2, the host's own not" ((& $num $moved) -ge 1.9 -and [math]::Abs((& $num $g4) - (& $num $g0) - 2) -lt 0.4 -and [math]::Abs((& $num $h4) - (& $num $h0)) -lt 0.4) "moved $moved | guest $g0 -> $g4 | host's own $h0 -> $h4"
 
+# Keep transfers in separate polls. Rounding each 0.006 to 0.01 loses 0.048 extra.
+Send $hd "local m = FindFirstOf('BP_CarManager_C') m:SetCarIgnitionState(0) return tostring(m.CarIgnitionState)"
+Start-Sleep 5
+$beforeSmall = Tank $hd
+$small = 0.0
+foreach ($step in 1..12) {
+    $sent = Send $cd "$Cap local out = {} cap['Take Fuel'](cap, 0.006, out, {}) return tostring(out['Amount Emptied'])"
+    $small += (& $num $sent)
+    Start-Sleep -Milliseconds 1400
+}
+Start-Sleep 3
+$afterSmall = Tank $hd
+Check "twelve small withdrawals preserve fractional fuel" ($small -gt 0.07 -and [math]::Abs((& $num $beforeSmall) - (& $num $afterSmall) - $small) -lt 0.015) "sent=$small host=$beforeSmall -> $afterSmall"
+
 "=== 5. the host's engine running, the guest's car there goes and comes again (a join, a restart)"
 # (destroying the twin's parts stopped the own car's engine: the parts' handlers are the car manager's; owner
 # 2026-11-09: "the friend connected, my car stalled at once")

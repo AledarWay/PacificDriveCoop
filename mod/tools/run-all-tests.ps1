@@ -101,8 +101,22 @@ $tests = @(
     @{ name = 'carswitch';     quick = $true;  cmd = { & "$t\carswitch-test.ps1" } },
     @{ name = 'f7';            quick = $true;  cmd = { & "$t\f7-test.ps1" } },
     @{ name = 'revisit';       quick = $true;  cmd = { & "$t\revisit-test.ps1" } },
-    @{ name = 'journey';       quick = $false; cmd = { & "$t\journey-test.ps1" } },
-    @{ name = 'soak';          quick = $false; cmd = { & "$t\soak-test.ps1" -Minutes 20 } }
+    # Long sessions have their own defaults and clear the environment when done.
+    @{ name = 'journey'; quick = $false; cmd = {
+        $options = @{}
+        if ($Lag) { $options.Lag = $Lag }
+        if ($Fps) { $options.Fps = $Fps }
+        try { & "$t\journey-test.ps1" @options }
+        finally {
+            if ($Lag) { $env:COOPTEST_NET = $Lag }
+            if ($Fps) { $env:COOPTEST_FPS = "$Fps" }
+        }
+    } },
+    @{ name = 'soak'; quick = $false; cmd = {
+        $options = @{}
+        if ($Lag) { $options.Lag = $Lag }
+        & "$t\soak-test.ps1" -Minutes 20 @options
+    } }
 )
 # (-Only a,b through powershell -File arrives as one string "a,b": nothing ran)
 $Only = @($Only | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })
