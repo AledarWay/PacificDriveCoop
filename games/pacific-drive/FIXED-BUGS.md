@@ -17,6 +17,10 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-30 - false guest exit on revisit
+
+A transition event accepted a guest drifting outside the gate on Forest 15. Limit event padding to 300 ms of horizontal travel up to 5 m. Strict volume and swept checks are unchanged. Revisit tests the recorded scaled box and checks that the guest remains in play.
+
 ## 2026-12-29 - door replacement during a loan
 
 Replacing the front right door with the same model left one hinge unprotected and copied old health to the replacement. Track each door instance by weak reference on the owner. Refresh hinge protection after fitting and again after actor initialization. Restore only matching instances. Filter delayed EY and EF by the generation sent in ES.

@@ -69,6 +69,14 @@ function Trip([string]$label) {
     # Keep gate geometry in reports for accidental transitions after arrival.
     $arrival = Send $cd @'
 local run = dofile("C:/PacificDriveCoop/mod/CoopSync/Scripts/runsync.lua")
+-- Forest 15 revisit. The parked guest was 332 cm outside a scaled exit.
+local pos, extent, scale = {X=-5,Y=133,Z=-82}, {X=100,Y=100,Z=100}, {X=4.41,Y=10.07,Z=5}
+local function accepts(y, speed)
+    pos.Y = y
+    return run.inExitBox(pos, extent, scale, run.exitEventMargin({X=0,Y=speed}))
+end
+assert(not accepts(133, 0) and not accepts(133, 20))
+assert(accepts(100, 0) and accepts(133, 1700) and not accepts(160, 3000))
 local count = 0
 local car = FindFirstOf("BP_CarManager_C").NewCarActor
 local p = car:K2_GetActorLocation()
@@ -129,6 +137,7 @@ $in = Send $hd "local p = FindFirstOf('PlayerController').Pawn local par = p:Get
 Check "the host gets into its own car again (it could not, alpha 9)" ($in -match 'in_own=true') $in
 $end = (Get-Date).AddSeconds(30)
 do { Start-Sleep 3; $h = Status $hchan; $c = Status $cchan } while (-not ($h.puppet -eq 'yes' -and $c.puppet -eq 'yes') -and (Get-Date) -lt $end)
+Check "parked guest stays in play after the return" ($c.state -eq 'playing') $c.raw
 Check "both see each other" ($h.puppet -eq 'yes' -and $c.puppet -eq 'yes') "host: $($h.raw) | guest: $($c.raw)"
 # the mod's own time per frame (hitch.lua's 10 s window): headless frames are cheap, so this is the mod's cost alone
 # (the last F line of hitches.log: F <time> <fps> <frame ms avg> <frame ms worst> <mod ms per frame> <world>)

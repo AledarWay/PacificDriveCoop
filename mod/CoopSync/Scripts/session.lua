@@ -669,7 +669,7 @@ local function crossesExit(a, b, e)
     return true
 end
 -- the car inside a level transition's exit volume (the garage exit's drive-through, a zone exit gate)
-local function carInExit(ex, car, margin, previous)
+local function carInExit(ex, car, event, previous)
     local inside = false
     pcall(function()
         car = car or FindFirstOf("BP_CarManager_C").NewCarActor
@@ -678,7 +678,10 @@ local function carInExit(ex, car, margin, previous)
         local transform = box:K2_GetComponentToWorld()
         local l = KML:InverseTransformLocation(transform, car:K2_GetActorLocation())
         local e = box:GetUnscaledBoxExtent()
-        inside = Run.inExitBox(l, e, transform.Scale3D, margin or 0)
+        inside = Run.inExitBox(l, e, transform.Scale3D, 0)
+        if not inside and event then
+            inside = Run.inExitBox(l, e, transform.Scale3D, Run.exitEventMargin(car:GetVelocity()))
+        end
         if not inside and previous then
             inside = crossesExit(KML:InverseTransformLocation(transform, previous), l, e)
         end
@@ -699,7 +702,7 @@ local function carInZoneExit(context, previous, watch)
     if context then
         local ok, gate = pcall(function() return context:get() end)
         if ok and gate and gate:IsValid() then
-            return currentGate(gate) and carInExit(gate, car, 500)
+            return currentGate(gate) and carInExit(gate, car, true)
         end
     end
     for _, e in ipairs(FindAllOf("BP_LevelTransition_EnterExit_C") or {}) do
@@ -743,7 +746,7 @@ local function onGuestExit(fromGame, context, previous)
     if g == 5 then
         if not S.followPending and S.state == "playing" then
             -- The host twin can fire DoLevelTransition while the guest stays behind. The gate
-            -- may already be inactive when the hook runs. Allow one car length for the overlap.
+            -- may already be inactive when the hook runs. Allow for travel at speed only.
             if not carInZoneExit(context, previous) then
                 pcall(Hitch.note, "timeline ignored exit away from guest car")
                 return

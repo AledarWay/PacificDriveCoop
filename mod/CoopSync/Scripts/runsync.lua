@@ -224,6 +224,11 @@ function M.inExitBox(l, e, scale, cm)
        and (math.abs(l.Y) - e.Y) * math.abs(scale.Y) <= cm
        and (math.abs(l.Z) - e.Z) * math.abs(scale.Z) <= cm
 end
+-- A transition event can come from the twin. Allow up to 300 ms of travel
+-- outside the box, capped at one car length. A parked car gets no padding.
+function M.exitEventMargin(v)
+    return math.min(500, 0.3 * math.sqrt(v.X ^ 2 + v.Y ^ 2))
+end
 local NEAR_CM, CLASH_CM = 4000, 450
 -- A free place for the own car near at (owner's two-games test 2026-11-11: "the guest's car came in sideways on the
 -- road's guardrail"): each spot beside / ahead of / behind the entrance gets a car-sized box dropped from above

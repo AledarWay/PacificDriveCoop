@@ -5331,3 +5331,7 @@ Unchanged retry 150/150. Monitor this injection separately from real damage.
 ## 2026-12-29 - door replacement during a loan
 
 Before the fix both replacements showed 01000 instead of 00000. Health fell to 19/30 and 14.1/19. A synchronous rebind alone missed late initialization under lag. Keep the delayed recheck and the pre-restore break probe.
+
+## 2026-12-30 - false guest exit on revisit
+
+Forest 15 second arrival near EnterExit4_14 had local Y 133 against extent 100 at scale 10.07. The guest moved about 70 cm before the event. The old fixed margin included this position. The regression checks drift, stationary boundary, fast travel and the upper cap. Verify slow approaches on two PCs.
