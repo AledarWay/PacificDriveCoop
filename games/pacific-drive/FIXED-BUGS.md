@@ -17,6 +17,10 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-31 - contact crash during scratch reload
+
+Reject reentrant and already pending guest loads. Contact now takes the normal direct garage route and verifies one map load. contact-legacy retains the original two loads. Restore the graphics and channel environment after launching the Esc test.
+
 ## 2026-12-31 - radio teaser synchronization
 
 RequestInterstitial selected Ambient_Teaser on the guest. The DJ filter recognized only Ambient. Include both exact event names for owner broadcast and follower suppression, leaving unrelated dialogue alone.

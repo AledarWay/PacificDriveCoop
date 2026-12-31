@@ -5360,3 +5360,7 @@ Same-frame open and close left paused=true cursor=true before the fix. In chan-2
 ## 2026-12-31 - radio teaser synchronization
 
 Original failure DS_ambient_teaser_drone_01 with dj_stopped=0. Test the exact event predicate independently of the random sequence. Contact crash 2026-12-31 13:06 local, client Saved/Crashes/UE4CC-Windows-28E3705945D4633628B04E81C72AC58A_0000. Access violation in game +16928a6 with repeated +169286a frames, no identified cause. Keep crash open.
+
+## 2026-12-31 - contact crash during scratch reload
+
+CDB .ecxr on 28E3705945D4633628B04E81C72AC58A showed the game +16928a6 call through an unreadable pointer with recursive +169286a frames. Engine log 10:06:12.173 second LoadMap, 10:06:12.871 CleanupWorld, 10:06:14.224 SlateLoadingThread5 crash. No mod frame on that stack and no private game symbols. Legacy sync-test entered the zone then loaded odsave_scratch. Esc leaked COOPTEST_GRAPHICS=1. Alternated 8 pairs in DX11 windows. Logs confirmed one vs two loads every run, all 192 contact checks passed. Do not remove legacy coverage.

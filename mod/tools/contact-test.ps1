@@ -3,7 +3,7 @@
 #   other's twin (a tap at its driver door = the door only), a back seat through a tap at its door,
 #   the puppet's capsule blocks the local player, the game's kick next to the other player knocks it back.
 # -Reuse: the two games are already in the zone with the sync running (pair set up by hand / an earlier -Keep).
-param([switch]$Keep, [switch]$Reuse)
+param([switch]$Keep, [switch]$Reuse, [switch]$LegacyJoin)
 $root = "C:\PacificDriveCoop"; $t = "$root\mod\tools"; $inst = "$root\local\instances"
 $hd = "$inst\host\coopdev"; $cd = "$inst\client\coopdev"
 $lib = "CoopSync = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/spawnsync.lua') CoopSyncState = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/statesync.lua') CoopPlayers = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/playersync.lua')"
@@ -57,7 +57,7 @@ if (-not $Reuse) {
     Get-Process PenDriverPro-Win64-Shipping -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
     & "$t\deploy.ps1"
     "=== 0. the guest joins with its own car"
-    & "$t\sync-test.ps1" -KeepHost -KeepClient -Net -GuestJoin | Select-String 'arrived|matched on client'
+    & "$t\sync-test.ps1" -KeepHost -KeepClient -Net -GuestJoin -DirectJoin:(-not $LegacyJoin) | Select-String 'arrived|matched on client'
     $sess = @{}; Get-Content "$inst\net-session.txt" | ForEach-Object { $k, $v = $_ -split '=', 2; $sess[$k] = $v }
     "  guest car aside: " + (Send $cd "local c for _, x in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if x:IsValid() and x:GetFullName():find(':PersistentLevel.', 1, true) then c = x break end end local h = $(Send $hd "local c = FindFirstOf('BP_PlayerCarNew_C') local l = c:K2_GetActorLocation() return string.format('{X=%.1f,Y=%.1f,Z=%.1f}', l.X, l.Y + 800, l.Z + 60)") c:K2_SetActorLocation(h, false, {}, true) c.RootComponent:SetPhysicsLinearVelocity({ X = 0, Y = 0, Z = -50 }, false, FName('None')) return 'moved'")
     Start-Sleep 3

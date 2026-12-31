@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-31 - contact crash during scratch reload, alpha23 pending
+
+PID 86528 crashed on SlateLoadingThread5 during the second Forest 15 load. No evidence that this was a duplicate request. Graphics batches passed 8/8 direct and 8/8 legacy. This does not establish an engine fix. Quick 49/50 with a full container in loot-live.
+
 ## 2026-12-31 - radio teaser synchronization, alpha23 pending
 
 Radio under lag 16/16 and garage-radio 10/10. Quick 49/50 including F7 and carswitch. Contact guest PID 86528 crashed after joining Forest 15, unchanged retry 12/12. Investigate UE4 crash 28E3705945D4633628B04E81C72AC58A separately.

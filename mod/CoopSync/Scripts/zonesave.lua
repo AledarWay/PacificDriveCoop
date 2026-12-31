@@ -125,7 +125,7 @@ function M.guestLoad(docPath, side)
     local m = sm()
     if not (m and m:IsValid()) then return nil, "no save manager" end
     -- (a load's car still awaited, or slot 0 current: an earlier load not done - never a second one over it)
-    if M.s.waiting or M.s.state == "direct saving" then return nil, "busy: " .. tostring(M.s.state) end
+    if M.selfLoad or M.s.waiting or M.s.state == "direct saving" or M.s.state == "guest loading" then return nil, "busy: " .. tostring(M.s.state) end
     local slot = m.CurrentSaveSlot
     if slot == M.SCRATCH then return nil, "busy: slot 0 is current" end
     local own = M.slotPath(slot)
@@ -238,7 +238,7 @@ end
 function M.directStart(docPath, from)
     local m = sm()
     if not (m and m:IsValid()) then return nil, "no save manager" end
-    if M.s.state == "direct saving" or M.s.state == "guest loading" then return nil, "busy: " .. M.s.state end
+    if M.selfLoad or M.s.waiting or M.s.state == "direct saving" or M.s.state == "guest loading" then return nil, "busy: " .. M.s.state end
     local dir = M.saveDir()
     if not dir then return nil, "no save folder" end
     local hostFile = dir .. "coop-host-zone.sav"

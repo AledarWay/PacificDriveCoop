@@ -12,7 +12,7 @@
 # tests on the new mechanism"): the host's game saves its zone, the guest's game loads it spliced into its departure
 # save, then the host's list is imported over it (finding every actor in place). -OldZone: the old way (the guest's
 # own generated zone, the host's list imported over it - ~1200 actors removed, ~1700 spawned).
-param([switch]$KeepHost, [switch]$KeepClient, [switch]$ReuseHost, [switch]$Net, [int]$DelayMs = 0, [int]$JitterMs = 0, [double]$LossPct = 0, [int]$Port = 27520, [switch]$GuestJoin, [int]$GuestSeed = 777, [string]$HostSave = "", [int]$HostSlot = 9, [switch]$OldZone, [switch]$NoImport)
+param([switch]$KeepHost, [switch]$KeepClient, [switch]$ReuseHost, [switch]$Net, [int]$DelayMs = 0, [int]$JitterMs = 0, [double]$LossPct = 0, [int]$Port = 27520, [switch]$GuestJoin, [int]$GuestSeed = 777, [string]$HostSave = "", [int]$HostSlot = 9, [switch]$OldZone, [switch]$NoImport, [switch]$DirectJoin)
 $root = "C:\PacificDriveCoop"; $t = "$root\mod\tools"; $inst = "$root\local\instances"
 $hd = "$inst\host\coopdev"; $cd = "$inst\client\coopdev"
 $lib = "CoopSync = dofile('C:/PacificDriveCoop/mod/CoopSync/Scripts/spawnsync.lua')"
@@ -123,8 +123,11 @@ if ($GuestJoin) {
     "guest car before the run: " + (Send $cd "$run return Run.carState('$($cd.Replace('\','/'))/car-before.txt')")
     $desc = if ($Net) { "$cchan\inbox\host-run.txt" } else { Copy-Item "$hd\host-run.txt" "$cd\host-run.txt" -Force; "$cd\host-run.txt" }
     $t0 = Get-Date; while (-not (Test-Path $desc) -and ((Get-Date) - $t0).TotalSeconds -lt 60) { Start-Sleep 1 }
-    "guest join: " + (Send $cd "$run return Run.join('$($desc.Replace('\','/'))')")
-    & "$t\wait-state.ps1" -State 5 -Dir $cd -TimeoutSec 240 | Select-Object -Last 1 | ForEach-Object { "guest arrived: $_" }
+    if ($DirectJoin -and $OldZone) { throw 'DirectJoin requires a host save' }
+    if (-not $DirectJoin) {
+        "guest join: " + (Send $cd "$run return Run.join('$($desc.Replace('\','/'))')")
+        & "$t\wait-state.ps1" -State 5 -Dir $cd -TimeoutSec 240 | Select-Object -Last 1 | ForEach-Object { "guest arrived: $_" }
+    }
     "host is at: " + (Send $hd "$run return Run.where()")
     if (-not $OldZone) {
         # the host's zone save (a scratch slot, the file to the guest), its async write waited for
@@ -138,7 +141,19 @@ if ($GuestJoin) {
         $t0 = Get-Date; while (-not (Test-Path $gfile) -and ((Get-Date) - $t0).TotalSeconds -lt 60) { Start-Sleep 1 }
         # (the load replaces the level: a new World object - the state reads 5 all along, the load takes 20-60 s)
         $w0 = Send $cd "return tostring(FindFirstOf('World'):GetAddress())"
-        $gl = Send $cd "$zs local r, e = ZS.guestLoad('$($gfile.Replace('\','/'))', 500) return tostring(r) .. ' ' .. tostring(e or '')"
+        if ($DirectJoin) {
+            # Same single travel as session.lua. Tick the departure save until it starts travel.
+            $gl = Send $cd "$run $zs assert(Run.prepareDirect('$($desc.Replace('\','/'))')) return assert(ZS.directStart('$($gfile.Replace('\','/'))'))"
+            if ($gl -notmatch '^OK one load') { throw "Direct join failed: $gl" }
+            $deadline = (Get-Date).AddSeconds(180)
+            do {
+                Start-Sleep -Milliseconds 500
+                $phase = Send $cd "$zs ZS.tick() return ZS.s.state .. ' ' .. tostring(ZS.s.why or '')"
+            } while ($phase -match '^OK direct saving' -and (Get-Date) -lt $deadline)
+            if ($phase -notmatch '^OK guest loading') { throw "Direct departure failed: $phase" }
+        } else {
+            $gl = Send $cd "$zs local r, e = ZS.guestLoad('$($gfile.Replace('\','/'))', 500) return tostring(r) .. ' ' .. tostring(e or '')"
+        }
         "guest loads the host's zone: $gl"
         $t0 = Get-Date
         # (no load started - the splice failed: no waiting 4 minutes for a reload that never comes)
@@ -146,6 +161,17 @@ if ($GuestJoin) {
         do { Start-Sleep 3; $w1 = Send $cd "local w = FindFirstOf('World') return w and w:IsValid() and tostring(w:GetAddress()) or 'none'" } while (($w1 -eq $w0 -or $w1 -eq 'none' -or $w1 -eq '') -and ((Get-Date) - $t0).TotalSeconds -lt 240) }
         "guest's level reloaded after $([int]((Get-Date) - $t0).TotalSeconds) s: $(if ($w1 -ne $w0) { 'yes' } else { 'NO' })"
         & "$t\wait-state.ps1" -State 5 -Dir $cd -TimeoutSec 240 | Select-Object -Last 1 | ForEach-Object { "guest in the host's zone: $_" }
+        if ($DirectJoin) {
+            if ($w1 -eq $w0) { throw 'Direct load did not change world' }
+            $busy = Send $cd "$zs local _, why = ZS.guestLoad('missing', 500) return why"
+            if ($busy -notmatch '^OK busy: guest loading') { throw "Missing guest load guard: $busy" }
+            $arrival = Send $cd "$run return Run.where()"
+            if ($arrival -notmatch 'state=5 world=(\S+)') { throw "Guest did not reach zone: $arrival" }
+            $zone = $Matches[1]
+            $loads = @(Select-String -SimpleMatch 'LogLoad: LoadMap:' "$inst\client\userdir\Saved\Logs\PenDriverPro.log" | Where-Object { $_.Line.Contains("/$zone") })
+            if ($loads.Count -ne 1) { throw "Expected one guest load of $zone, saw $($loads.Count)" }
+            "guest arrived: $arrival loads=$($loads.Count) guard=$busy"
+        }
         # (the load leaves the guest without its car now and then - the mod's session builds it, zonesave.afterLoad;
         # here no session runs: the same in one call, beside the host's car, 3 s after the load; then seated)
         if ($w1 -ne $w0) {

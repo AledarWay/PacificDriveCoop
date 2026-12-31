@@ -18,10 +18,16 @@ Get-Process PenDriverPro-Win64-Shipping, CoopNet -ErrorAction SilentlyContinue |
 if (-not $NoDeploy) { & "$t\deploy.ps1" }
 $chan = "$inst\host\chan-e$(Get-Date -f HHmmss)"
 New-Item -ItemType Directory -Force "$chan\inbox", "$chan\outbox" | Out-Null
-$env:COOPTEST_GRAPHICS = '1'
-$env:COOPSYNC_CHAN = $chan.Replace('\', '/')
-$r = & "$t\start-zone.ps1" -Tag host -Seed 12345 | Select-Object -Last 1
-Remove-Item Env:COOPSYNC_CHAN
+$previousGraphics = $env:COOPTEST_GRAPHICS
+$previousChannel = $env:COOPSYNC_CHAN
+try {
+    $env:COOPTEST_GRAPHICS = '1'
+    $env:COOPSYNC_CHAN = $chan.Replace('\', '/')
+    $r = & "$t\start-zone.ps1" -Tag host -Seed 12345 | Select-Object -Last 1
+} finally {
+    $env:COOPTEST_GRAPHICS = $previousGraphics
+    $env:COOPSYNC_CHAN = $previousChannel
+}
 $gamePid = [int]($r -replace 'PID ', '')
 Add-Content "$chan\control.txt" "role host" -Encoding ascii
 $end = (Get-Date).AddSeconds(180)

@@ -90,6 +90,7 @@ $tests = @(
     @{ name = 'esc-closed'; quick = $false; cmd = { & "$t\esc-test.ps1" -StopClosed } },
     @{ name = 'esc';           quick = $true;  cmd = { & "$t\esc-test.ps1" } },
     @{ name = 'contact';       quick = $true;  cmd = { & "$t\contact-test.ps1" } },
+    @{ name = 'contact-legacy'; quick = $false; cmd = { & "$t\contact-test.ps1" -LegacyJoin } },
     @{ name = 'cars';          quick = $true;  cmd = { & "$t\cars-test.ps1" } },
     @{ name = 'entry-dive'; quick = $false; cmd = { & "$t\entry-spin-test.ps1" -Rounds 3 -Only '2' -InjectDive } },
     @{ name = 'entry-repeat'; quick = $false; cmd = { & "$t\entry-spin-test.ps1" -Rounds 12 -Only '2' } },
