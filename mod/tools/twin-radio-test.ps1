@@ -76,6 +76,8 @@ $gi = Ghost $cd; $ht = TrackSoon $hd; $gt = TrackSoon $cd
 Check "guest: in the twin, its radio on with the host's track" ($gi.in_ghost -eq 'H' -and (RadioOn $cd) -eq 'true' -and $gt -eq $ht -and $ht -ne 'nil') "in_ghost=$($gi.in_ghost) host=$ht guest=$gt rt_played=$($gi.rt_played) last_track=$($gi.last_track)"
 
 "=== 2b. a DJ break on the host's radio (RequestInterstitial: natural ones need story progress the test save lacks)"
+$events = Send $cd "local match = CoopPlayers.twinModule().isRadioBreak return tostring(match('Ambient') and match('Ambient_Teaser') and not match('Ambient_Story') and not match('Story'))"
+Check "radio sync includes DJ teasers and excludes other dialogue events" ($events -eq 'true') $events
 "  host: " + (Send $hd "FindFirstOf('BP_MusicManager_C'):RequestInterstitial() return 'break asked'"); Start-Sleep 3
 $hs = Dj $hd; $gs = Dj $cd; $gi = Ghost $cd; $hi = Ghost $hd
 Check "guest: plays the host's DJ break (RI)" ($hs -match 'Ambient' -and $gs -eq $hs -and [int]$hi.dj_sent -ge 1 -and [int]$gi.dj_played -ge 1) "host=$hs guest=$gs dj_sent=$($hi.dj_sent) dj_recv=$($gi.dj_recv) dj_played=$($gi.dj_played)"

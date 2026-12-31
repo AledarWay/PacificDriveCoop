@@ -2823,6 +2823,10 @@ end
 -- kept high) and any that starts anyway is stopped.
 local function dialogue() return CoopSyncFirst("BP_DialogueManager_C") end
 local dj = { seq = nil, want = nil, wantAt = -1e9, held = nil }
+-- RequestInterstitial can also select a short teaser. Keep story events local.
+function M.isRadioBreak(event)
+    return event == "Ambient" or event == "Ambient_Teaser"
+end
 -- a DJ break that began here since the last call: its sequence's path (nil: none)
 function M.djStarted()
     local dm = dialogue()
@@ -2831,7 +2835,7 @@ function M.djStarted()
     pcall(function()
         if not dm:IsAnyoneTalking() then return end
         local s = dm:GetCurrentlyPlayingSequence()
-        if s and s:IsValid() and s.DialogueEvent.Name:ToString() == "Ambient" then path = s:GetFullName():gsub("^%S+%s+", "") end
+        if s and s:IsValid() and M.isRadioBreak(s.DialogueEvent.Name:ToString()) then path = s:GetFullName():gsub("^%S+%s+", "") end
     end)
     local new = path and path ~= dj.seq
     if dj.seq and not path then dj.ended = true end

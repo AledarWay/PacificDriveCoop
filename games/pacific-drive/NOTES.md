@@ -5356,3 +5356,7 @@ Failed wreck stream went from Trunk 0/13.2 back to fresh health 8.8. Key damage 
 ## 2026-12-31 - fast F7 close and handback snapshots
 
 Same-frame open and close left paused=true cursor=true before the fix. In chan-20261231-004243 both ES snapshots for 32 arrived during the hold after EY, leaving 35 on the twin. Replay only the latest deferred slot for the same edit. Test-only hinge injection now rebuilds and wakes the joint and loads relative to the chassis. Three consecutive 15/30/15 FPS runs at 120,40,1 recorded six real breaks and repairs. No change to production hinge physics.
+
+## 2026-12-31 - radio teaser synchronization
+
+Original failure DS_ambient_teaser_drone_01 with dj_stopped=0. Test the exact event predicate independently of the random sequence. Contact crash 2026-12-31 13:06 local, client Saved/Crashes/UE4CC-Windows-28E3705945D4633628B04E81C72AC58A_0000. Access violation in game +16928a6 with repeated +169286a frames, no identified cause. Keep crash open.

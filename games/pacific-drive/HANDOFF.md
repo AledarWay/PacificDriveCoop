@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-31 - radio teaser synchronization, alpha23 pending
+
+Radio under lag 16/16 and garage-radio 10/10. Quick 49/50 including F7 and carswitch. Contact guest PID 86528 crashed after joining Forest 15, unchanged retry 12/12. Investigate UE4 crash 28E3705945D4633628B04E81C72AC58A separately.
+
 ## 2026-12-31 - fast F7 close and handback snapshots, alpha23 pending
 
 Quick 49/50. F7 10/10 and carswitch 169/169, including delayed hinge loading and both door health values. Radio failed the guest DJ check. Earlier soak ended after guest HP rounded to 0.00 then recovered to 20 without a confirmed depletion sample. Collision push without guest damage once, next two runs passed.

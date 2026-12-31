@@ -17,6 +17,10 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2026-12-31 - radio teaser synchronization
+
+RequestInterstitial selected Ambient_Teaser on the guest. The DJ filter recognized only Ambient. Include both exact event names for owner broadcast and follower suppression, leaving unrelated dialogue alone.
+
 ## 2026-12-31 - fast F7 close and handback snapshots
 
 F7 could close before the 250 ms widget setup, leaving the game paused. Track pause ownership immediately and invalidate delayed callbacks on reopen. Revisit deferred part snapshots once the four-second local edit window ends unless the part changed again.
