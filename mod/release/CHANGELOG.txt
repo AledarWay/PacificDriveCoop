@@ -15,6 +15,7 @@ World sync:
 - Fuel gauges at the gas cap use the same tank totals on both peers. Fuel transfers synchronize through the tanks only.
 - Passengers no longer cause an extra engine fuel debit. Small fuel withdrawals keep fractional precision.
 - Removed wreck parts stay off during synchronization. The other car's computer indicators retain the brightness sent by its owner.
+- Closing F7 immediately releases the pause it opened. Door damage after a driver change reaches both players without waiting for the next full refresh.
 - Periodic fuel updates no longer overwrite a guest's recent barrel or canister change.
 - Added a safeguard against a parked car pitching forward when a partner takes the wheel.
 - Replaced doors refresh their hinges on the remote car. Wheel and door repairs now

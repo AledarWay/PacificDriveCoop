@@ -5352,3 +5352,7 @@ Guest return 16/16 and death 18/18 with slot 9 reloads. Bots now interact with E
 ## 2026-12-30 - wreck sockets and computer lights
 
 Failed wreck stream went from Trunk 0/13.2 back to fresh health 8.8. Key damage tracking by local wreck path and socket and resolve parts per frame. Check both replicas beyond the guard and a full broadcast. The GreenLight2 probe reproduced 21.1 instead of the transmitted 58.8 before the fix and restored 58.8 after it. During the fatal soak, moving damage values briefly disagreed. Final soak had no differences.
+
+## 2026-12-31 - fast F7 close and handback snapshots
+
+Same-frame open and close left paused=true cursor=true before the fix. In chan-20261231-004243 both ES snapshots for 32 arrived during the hold after EY, leaving 35 on the twin. Replay only the latest deferred slot for the same edit. Test-only hinge injection now rebuilds and wakes the joint and loads relative to the chassis. Three consecutive 15/30/15 FPS runs at 120,40,1 recorded six real breaks and repairs. No change to production hinge physics.

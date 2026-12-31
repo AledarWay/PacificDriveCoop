@@ -37,7 +37,9 @@ local function ref(o) return (o:GetFullName():gsub("^%S+ ", "")) end
 
 -- the pause menu closed the game's own way: the UI manager's "Set Pause Menu Opened"(false) unpauses and gives the
 -- input back. (Hiding the HUD's pause widget left the game paused with a cursor - owner, alpha 9, after F7.)
+local revision, openedPause = 0, false
 local function closePause()
+    local closing = revision
     pcall(function() FindFirstOf("PDP_Game_Hud_C"):SetPauseMenuWidgetVisible(false) end)
     -- In the co-op pause the world runs anyway: the widget hidden is all (the UI manager's call goes through PauseGame,
     -- which session.lua hooks - that nested call crashed the game in esc-test, ltable.c getgeneric)
@@ -47,6 +49,7 @@ local function closePause()
     -- and when the game still stands paused with no pause menu to show (opened by Esc, then F7: the call above did
     -- not unpause there), the world and the input go back to the game
     After(300, function()
+        if closing ~= revision or shown then return end
         pcall(function()
             local GS = StaticFindObject("/Script/Engine.Default__GameplayStatics")
             local pc = FindFirstOf("PlayerController")
@@ -149,6 +152,9 @@ local savedPause -- { opacity, visibility } of the game's pause menu while the p
 function M.open()
     -- not in the main menu (owner, alpha 16): no lobby can be made or joined there
     if gameState() == 1 then return "main menu" end
+    if shown then return end
+    revision = revision + 1
+    local opening = revision
     if not deref(panel) then build() end
     local gs = gameState()
     if gs ~= 1 then
@@ -156,11 +162,13 @@ function M.open()
         local ui, menu = FindFirstOf("BP_UIManager_C"), pauseMenu()
         local vis = false
         if menu then pcall(function() vis = menu:IsVisible() end) end
-        if ui and not vis then pcall(function() ui["Set Pause Menu Opened"](ui, true) end) end
+        if ui and not vis then
+            openedPause = pcall(function() ui["Set Pause Menu Opened"](ui, true) end)
+        end
     end
     shown, armed, page, lastMsg, sig = true, false, "main", "", ""
     After(250, function()
-        if not shown then return end -- closed again meanwhile
+        if not shown or opening ~= revision then return end
         local menu = pauseMenu()
         if menu and gameState() ~= 1 then
             pcall(function()
@@ -176,16 +184,19 @@ function M.open()
 end
 
 function M.close()
+    if not shown then return end
+    revision = revision + 1
     shown, armed = false, false
     local w = deref(panel)
     if w then pcall(function() w:SetVisibility(1) end) end
     local menu = pauseMenu()
     if menu and savedPause then
         pcall(function() menu:SetRenderOpacity(savedPause[1]) menu:SetVisibility(savedPause[2]) end)
-        -- and close it (the player came for the panel, not the pause menu)
-        closePause()
     end
-    savedPause = nil
+    -- The pause starts synchronously, before the widget snapshot at 250 ms.
+    local release = openedPause or (menu and savedPause)
+    savedPause, openedPause = nil, false
+    if release then closePause() end
 end
 
 function M.toggle() if shown then M.close() else M.open() end end
@@ -202,7 +213,7 @@ local function tick()
         if not vis then
             -- Esc closed the pause menu: the panel goes too (its opacity back for the next pause)
             if menu and savedPause then pcall(function() menu:SetRenderOpacity(savedPause[1]) menu:SetVisibility(savedPause[2]) end) end
-            savedPause = nil
+            savedPause, openedPause = nil, false
             M.close()
             return
         end

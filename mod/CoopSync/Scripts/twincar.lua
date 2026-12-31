@@ -976,6 +976,7 @@ function M.applyState(twin, want)
     -- (driven here: this side's values are the car's - M.watchState sends them; an owner's line from before the hit
     -- set here first would have wiped the hit before it was seen)
     e.versions = e.versions or {}
+    e.deferredState = {}
     if next(e.state) and M.drivenHere(twin) then
         -- Preserve the driver's unsent wear everywhere except a new door.
         local fresh = {}
@@ -992,7 +993,10 @@ function M.applyState(twin, want)
         local p = e.statePending[slot]
         local version = e.versions[slot] or 0
         local replaced = w and w.version and w.version > math.max(version, 1)
-        if w and (not w.version or w.version >= version) and (replaced or not (p and now - p < PENDING_S)) then
+        if w and p and not replaced and now - p < PENDING_S then
+            -- Remember only snapshots received during this particular local edit.
+            e.deferredState[slot] = { pending = p, state = w }
+        elseif w and (not w.version or w.version >= version) then
             if w.version then e.versions[slot] = w.version end
             local seen = {}
             for kind, c in pairs(cur.comps) do
@@ -1019,6 +1023,26 @@ function M.applyState(twin, want)
     end
     M.stateStats.applied = M.stateStats.applied + n
     return n
+end
+-- A handback snapshot can be the last one for ten seconds. Revisit only
+-- previously blocked slots after the local repair window, never a newer edit.
+function M.retryState(twin)
+    local e = equipOf[twin:GetAddress()]
+    if not (e and e.deferredState and next(e.deferredState)) then return end
+    local ready, now = {}, os.clock()
+    for slot, entry in pairs(e.deferredState) do
+        if entry.pending ~= e.statePending[slot] then
+            e.deferredState[slot] = nil
+        elseif now - entry.pending >= PENDING_S then
+            ready[slot] = entry.state
+            e.deferredState[slot] = nil
+        end
+    end
+    if next(ready) then
+        local remaining = e.deferredState
+        M.applyState(twin, ready)
+        e.deferredState = remaining
+    end
 end
 -- The other side: numeric changes for EY; a complete status-effect set for EF (all driven changes, repairs outside).
 function M.watchState(twin, final)

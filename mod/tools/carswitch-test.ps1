@@ -411,7 +411,7 @@ $cars = (Send $hd "local n = 0 for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C')
 Check "still exactly two cars on each side after four switches (no leaked duplicate)" ($cars -eq '2/2') "cars host/guest: $cars"
 $probeDamage = "return dofile('$(P $t)/cmds/door-handoff.lua')"
 "  host damage probe: " + (Send $hd "${probeDamage}(true,7)")
-"  guest damage probe: " + (Send $cd "${probeDamage}(true,5)")
+"  guest damage probe: " + (Send $cd "${probeDamage}(true,5,true)")
 if ($hostCanEnterGuest) { ExitOther $hd 'host' }
 Test-Doors 'host just exited borrowed car'
 Start-Sleep 2
@@ -434,7 +434,7 @@ foreach ($i in 0,1) {
         continue
     }
     Check "$side last driver hit arrived before physics" ([double]$other.sent -eq $hit -and [math]::Abs([double]$d.initial - [double]$d.received - $hit) -lt 0.2) $d.raw
-    Check "$side simulated hinge break repaired" ($d.broken -eq 'true' -and $d.joined -eq 'true') $d.raw
+    Check "$side simulated hinge break repaired" ($d.broken -eq 'true' -and $d.joined -eq 'true' -and [int]$d.loads -ge 1) $d.raw
     Check "$side both damage events preserved on both cars' views" ([double]$d.localHit -eq 3 -and [math]::Abs([double]$d.initial - [double]$d.own - $hit - 3) -lt 0.2 -and [math]::Abs([double]$other.twin - [double]$d.own) -lt 0.2) "$($d.raw) peer=$($other.twin)"
 }
 Test-Doors 'after hinge and health damage'

@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2026-12-31 - fast F7 close and handback snapshots, alpha23 pending
+
+Quick 49/50. F7 10/10 and carswitch 169/169, including delayed hinge loading and both door health values. Radio failed the guest DJ check. Earlier soak ended after guest HP rounded to 0.00 then recovered to 20 without a confirmed depletion sample. Collision push without guest damage once, next two runs passed.
+
 ## 2026-12-30 - wreck sockets and computer lights, alpha23 pending
 
 Guest travel was reproduced after health reached zero. Preserve normal death. Both reload tests pass on slot 9. See NOTES for evidence. Wreck removal 9/9, journey 21/21, carswitch 169/169 under lag. Quick 48/50. Separate unchanged reruns passed carswitch 169/169 and F7 4/4. Monitor intermittent F7 close and forced hinge failure.

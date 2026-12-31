@@ -571,6 +571,8 @@ function TD.equipTick(c)
     if incoming then
         TD.stateSeqApplied = target.stateSeq
         pcall(Twin.applyState, c, target.state)
+    else
+        pcall(Twin.retryState, c)
     end
 end
 function TD.sendStateChanges(c, now, final)

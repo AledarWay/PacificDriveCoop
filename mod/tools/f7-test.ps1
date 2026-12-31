@@ -48,5 +48,32 @@ $s3 = Lua $st
 if ($s3 -match 'menu=true') { Key Escape; Start-Sleep 1; $s3 = Lua $st }
 Check "after Esc, F7, F7 (and Esc for the pause menu) the game runs again" ($s3 -match 'paused=false' -and $s3 -match 'cursor=false') $s3
 
+"=== 3. close before the delayed pause widget setup"
+Add-Content "$chan\control.txt" "panel open`npanel close" -Encoding ascii
+Start-Sleep 2
+$fast = Lua $st
+$reply = Panel
+Check "same-frame close releases the pause and cursor" ($reply -match 'closed.*shown=false' -and $fast -match 'paused=false cursor=false') "$fast | $reply"
+
+"=== 4. reopen before the previous delayed callbacks run"
+Add-Content "$chan\control.txt" "panel open`npanel close`npanel open" -Encoding ascii
+Start-Sleep 2
+$reopen = Lua $st
+Check "reopened panel keeps its pause" ((Panel) -match 'shown=true' -and $reopen -match 'paused=true') $reopen
+Key F7
+$closed = Lua $st
+Check "F7 releases the reopened panel" ($closed -match 'paused=false cursor=false') $closed
+
+foreach ($cycle in 1..3) {
+    Key F7
+    $opened = Lua $st
+    Key F7
+    $closed = Lua $st
+    Add-Content "$chan\control.txt" "panel info" -Encoding ascii
+    Start-Sleep 1
+    $info = Panel
+    Check "real F7 pair $cycle opens and closes once" ($opened -match 'paused=true' -and $closed -match 'paused=false cursor=false' -and $info -match 'shown=false') "$opened | $closed | $info"
+}
+
 "=== RESULT: $script:pass passed, $script:fail failed -> $(if ($script:fail -eq 0) { 'PASS' } else { 'FAIL' })"
 if (-not $Keep) { Get-Process PenDriverPro-Win64-Shipping -ErrorAction SilentlyContinue | Stop-Process -Force }
