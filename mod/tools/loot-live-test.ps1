@@ -39,7 +39,7 @@ $hchan = $sess.hchan; $cchan = $sess.cchan
 Start-Sleep 10
 
 "=== 1. the host takes an item out of a container"
-$ck, $carch = (Share $cd 'client' "LS_OP = 'takeable'") -split "`t"
+$ck, $carch = (Share $cd 'client' "LS_OP = 'takeable' LS_PREFER = 'IA_Cosmetic_Decal_Panel_'") -split "`t"
 "  container: $ck ($carch)"
 $g0 = InCount $cd 'client' $ck $carch
 "  host: " + (Share $hd 'host' "LS_OP = 'take' LS_KEY = '$ck' LS_ARCH = '$carch'")
@@ -47,7 +47,7 @@ $ms = Until { (InCount $cd 'client' $ck $carch) -eq $g0 - 1 }
 Check "guest: gone from its copy of the container (<= $LimitMs ms)" ($ms -ge 0 -and $ms -le $LimitMs) "before=$g0 after $ms ms"
 
 "=== 2. the guest takes an item out"
-$ck2, $carch2 = (Share $cd 'client' "LS_OP = 'takeable'") -split "`t"
+$ck2, $carch2 = (Share $cd 'client' "LS_OP = 'takeable' LS_PREFER_KEY = '$ck' LS_PREFER = 'IA_Resource_Raw_Battery'") -split "`t"
 "  container: $ck2 ($carch2)"
 $h0 = InCount $hd 'host' $ck2 $carch2; $c0 = Count $cd $carch2
 "  guest: " + (Share $cd 'client' "LS_OP = 'take' LS_KEY = '$ck2' LS_ARCH = '$carch2'")
@@ -67,9 +67,26 @@ Check "guest: still in its copy, gone from its inventory, no duplicate on the ho
 
 "=== 4. the host puts its item in"
 $g0 = InCount $cd 'client' $ck $carch
-"  host: " + (Share $hd 'host' "LS_OP = 'put' LS_KEY = '$ck' LS_ARCH = '$carch'")
-$ms = Until { (InCount $cd 'client' $ck $carch) -eq $g0 + 1 }
-Check "guest: in its copy of the container (<= $LimitMs ms)" ($ms -ge 0 -and $ms -le $LimitMs) "before=$g0 after $ms ms"
+$carried = Count $hd $carch
+$hBefore = InCount $hd 'host' $ck $carch
+# A different item put back first can occupy the space needed by a large decal.
+# Check every rejection before making room, then time only an accepted transfer.
+for ($attempt = 0; $attempt -le 4; $attempt++) {
+    $put = Share $hd 'host' "LS_OP = 'put' LS_KEY = '$ck' LS_ARCH = '$carch'"
+    "  host: $put"
+    if ($put -ne 'full') { break }
+    $kept = Count $hd $carch
+    $localCount = InCount $hd 'host' $ck $carch
+    $remoteCount = InCount $cd 'client' $ck $carch
+    Check "full container returns the item without creating a copy" ($carried -gt 0 -and $kept -eq $carried -and $localCount -eq $hBefore -and $remoteCount -eq $g0) "carried=$kept host=$localCount guest=$remoteCount"
+    if ($attempt -eq 4 -or $kept -ne $carried) { break }
+    $room = Share $hd 'host' "LS_OP = 'makeroom' LS_KEY = '$ck' LS_ARCH = '$carch'"
+    if ($room -notmatch '^took ') { break }
+    Start-Sleep 3
+}
+$ms = if ($put -match '^put ') { Until { (InCount $cd 'client' $ck $carch) -eq $g0 + 1 } } else { -1 }
+Check "host placed one item and no longer carries it" ($put -match '^put ' -and (Count $hd $carch) -eq $carried - 1 -and (InCount $hd 'host' $ck $carch) -eq $hBefore + 1) "$put carried before=$carried"
+Check "guest: in its copy of the container (<= $LimitMs ms)" ($ms -ge 0 -and $ms -le $LimitMs) "$put before=$g0 after $ms ms"
 
 "=== 5. the guest picks a world item up"
 $k, $arch = (Share $cd 'client' "LS_OP = 'pickable'") -split "`t"

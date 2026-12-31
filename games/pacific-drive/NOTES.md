@@ -5364,3 +5364,7 @@ Original failure DS_ambient_teaser_drone_01 with dj_stopped=0. Test the exact ev
 ## 2026-12-31 - contact crash during scratch reload
 
 CDB .ecxr on 28E3705945D4633628B04E81C72AC58A showed the game +16928a6 call through an unreadable pointer with recursive +169286a frames. Engine log 10:06:12.173 second LoadMap, 10:06:12.871 CleanupWorld, 10:06:14.224 SlateLoadingThread5 crash. No mod frame on that stack and no private game symbols. Legacy sync-test entered the zone then loaded odsave_scratch. Esc leaked COOPTEST_GRAPHICS=1. Alternated 8 pairs in DX11 windows. Logs confirmed one vs two loads every run, all 192 contact checks passed. Do not remove legacy coverage.
+
+## 2027-01-01 - live loot container capacity
+
+Quick 50/50. With HotrodPurple returned after a battery, the host container rejected the decal. The old test timed a transfer that never started. Verify each rejection leaves one carried item and no container copy, make room and time the accepted put with the original 2000 ms limit. Default and 15 FPS 120,40,1 both passed 17/17. Default delivery took 695 ms. Test-only change.

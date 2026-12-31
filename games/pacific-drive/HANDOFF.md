@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2027-01-01 - live loot container capacity
+
+Quick 50/50. With HotrodPurple returned after a battery, the host container rejected the decal. The old test timed a transfer that never started. Verify each rejection leaves one carried item and no container copy, make room and time the accepted put with the original 2000 ms limit. Default and 15 FPS 120,40,1 both passed 17/17. Default delivery took 695 ms. Test-only change.
+
 ## 2026-12-31 - contact crash during scratch reload, alpha23 pending
 
 PID 86528 crashed on SlateLoadingThread5 during the second Forest 15 load. No evidence that this was a duplicate request. Graphics batches passed 8/8 direct and 8/8 legacy. This does not establish an engine fix. Quick 49/50 with a full container in loot-live.

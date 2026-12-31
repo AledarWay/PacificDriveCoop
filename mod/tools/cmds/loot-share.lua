@@ -202,7 +202,10 @@ elseif op == "pickable" or op == "takeable" then
     for k in pairs(CoopSyncMap) do keys[#keys + 1] = k end
     table.sort(keys)
     Loot.beginPass()
-    local found
+    local preferred = rawget(_G, "LS_PREFER")
+    local preferredKey = rawget(_G, "LS_PREFER_KEY")
+    LS_PREFER, LS_PREFER_KEY = nil, nil
+    local found, fallback
     for _, k in ipairs(keys) do
         local a = CoopSync.deref(CoopSyncMap[k])
         if a and not CoopSync.inPool(a) then
@@ -225,7 +228,16 @@ elseif op == "pickable" or op == "takeable" then
                     end
                     -- (LS_ROOM: that many empty slots too - fuelcan puts two canisters in; a full one took the second nowhere)
                     if free >= (rawget(_G, "LS_ROOM") or 0) then
-                        for p, n in pairs(counts) do if n == 1 then found = k .. "\t" .. p break end end
+                        for p, n in pairs(counts) do
+                            if n == 1 then
+                                fallback = fallback or (k .. "\t" .. p)
+                                if preferredKey == k then found = found or (k .. "\t" .. p) end
+                                if (not preferredKey or preferredKey == k) and (not preferred or p:find(preferred, 1, true)) then
+                                    found = k .. "\t" .. p
+                                    break
+                                end
+                            end
+                        end
                     end
                     if found then break end
                 end
@@ -233,7 +245,7 @@ elseif op == "pickable" or op == "takeable" then
         end
     end
     Loot.endPass()
-    return found or "none"
+    return found or fallback or "none"
 elseif op == "pick" then
     local a = actorOf(LS_KEY)
     if not a then return "gone" end
