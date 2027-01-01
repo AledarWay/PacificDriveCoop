@@ -2805,7 +2805,11 @@ end
 -- AttemptShut brakes it - the safe floor (owner's live test 2026-11-20, NOTES). The back door opens for the exit.
 function TD.backSeatExit(own, n)
     local d1, dn = Twin.door(own, 1), TD.realDoor(own, n)
-    local dp, d1p = dn and Sync.ref(dn), d1 and Sync.ref(d1)
+    local dp = dn and CoopNative_RefPath(Sync.ref(dn))
+    local d1p = d1 and CoopNative_RefPath(Sync.ref(d1))
+    -- A new exit supersedes both timers. Paths can be reused after travel.
+    local exit = { driver = d1p, car = CoopNative_RefPath(Sync.ref(own)) }
+    TD.rearExit = exit
     TD.backSeatPoseUntil = M.nowMs() + TD.EXIT_SHUT_MS + 1000
     TD.backSeatAngleUntil = TD.backSeatPoseUntil
     TD.doorGuard = true
@@ -2813,8 +2817,9 @@ function TD.backSeatExit(own, n)
     TD.doorGuard = false
     local holdUntil = os.clock() + (TD.EXIT_SHUT_MS + 300) / 1000
     local function holdDriverShut()
-        local d = d1p and Sync.deref(d1p)
-        if not d or os.clock() >= holdUntil then return end
+        if M.stopped or TD.rearExit ~= exit or os.clock() >= holdUntil then return end
+        local d = d1p and CoopNative_Get(d1p)
+        if not d then return end
         TD.doorGuard = true
         pcall(function() d:AttemptShut() end)
         TD.doorGuard = false
@@ -2822,7 +2827,8 @@ function TD.backSeatExit(own, n)
     end
     holdDriverShut()
     CoopSyncAfter(TD.EXIT_SHUT_MS, function()
-        local d2 = dp and Sync.deref(dp)
+        if M.stopped or TD.rearExit ~= exit then return end
+        local d2 = dp and CoopNative_Get(dp)
         if d2 then TD.doorGuard = true pcall(function() d2:AttemptShut() end) TD.doorGuard = false end
     end)
     st.backSeatExits = (st.backSeatExits or 0) + 1
@@ -2937,10 +2943,10 @@ local function hookDoors()
     -- exit and fade to black. Report the driver door's angle as open during that window so the trace clears (owner's live
     -- test 2026-11-20). The door still twitches ~8 deg from the game's open impulse - the safe floor, see NOTES.
     pcall(Hook, cls .. ":GetFLDoorAngle", function(self)
-        if not (TD.backSeatAngleUntil and M.nowMs() < TD.backSeatAngleUntil) then return end
+        if M.stopped or not (TD.backSeatAngleUntil and M.nowMs() < TD.backSeatAngleUntil) then return end
         local ok, isD1 = pcall(function()
-            local own = Twin.ownCar()
-            local d1 = own and Twin.door(own, 1)
+            local id = TD.rearExit and TD.rearExit.driver
+            local d1 = id and CoopNative_Get(id)
             return d1 and self:get():GetAddress() == d1:GetAddress()
         end)
         if ok and isD1 then return 90.0 end
@@ -3437,7 +3443,9 @@ end
 local function sendPose(car)
     local ok, s = pcall(Twin.pose, car)
     if ok and TD.backSeatPoseUntil and M.nowMs() < TD.backSeatPoseUntil then
-        s = s:gsub("D1%.MainMesh=[^;]+;?", "")
+        local id = TD.rearExit and TD.rearExit.car
+        local original = id and CoopNative_Get(id)
+        if original and original:GetAddress() == car:GetAddress() then s = s:gsub("D1%.MainMesh=[^;]+;?", "") end
     end
     if ok and s ~= "" then
         append(outFile, "V\t" .. M.nowMs() .. "\t" .. s)
@@ -5238,6 +5246,7 @@ function M.start(syncModule, r, channelDir, opts)
     -- the session belongs to this map: stop once the game travels elsewhere (home, death), so a player
     -- in its own garage does not show up walking around in the other player's zone
     local startAddr = Sync.worldAddr()
+    TD.rearExit = nil
     M.stopped = false
     -- a generation per start: the loops of an earlier start (the garage lobby) end without stopping this one
     M.gen = (M.gen or 0) + 1

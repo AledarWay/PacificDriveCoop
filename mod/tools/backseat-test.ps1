@@ -64,7 +64,7 @@ foreach ($side in @(@{ name = 'host'; dir = $hd; n = 3 }, @{ name = 'guest'; dir
     $w = KV (Send $d "return EW_READ()")
     "  exit: $($w.raw)"
     Check "$who`: its back door opened for the exit" ($w.opened -match "$bn") "opened $($w.opened)"
-    Check "$who`: the driver's mesh stayed visible and in its shut pose throughout" ($w.hidden1 -eq 'false' -and [double]$w.angle1 -lt 10) "hidden=$($w.hidden1) largest mesh angle=$($w.angle1)"
+    Check "$who`: the driver's mesh stayed visible and in its shut pose throughout" ([int]$w.samples -ge 20 -and $w.hidden1 -eq 'false' -and [double]$w.angle1 -lt 10) "samples=$($w.samples) hidden=$($w.hidden1) largest mesh angle=$($w.angle1)"
     # (by the back door: its x nearer the back door's than the driver's door's; on the left side, out of the car)
     $tw = Send $od "return string.format('%.0f/%.0f', TW[1], TW[$bn])"
     $t1, $t3 = $tw -split '/'
@@ -101,7 +101,7 @@ $w = KV (Send $hd "return EW_READ()")
 "  exit: $($w.raw)"
 Check "the host sat in its back seat 3" ($inSeat -eq "3") "seat: $inSeat"
 Check "in-car E: its back door opened for the exit" ($w.opened -match "3") "opened $($w.opened)"
-Check "in-car E: the driver's door stayed shut (only the impulse twitch, < 12 deg)" ($w.hidden1 -eq 'false' -and [double]$w.angle1 -lt 12) "hidden=$($w.hidden1) largest mesh angle=$($w.angle1)"
+Check "in-car E: the driver's door stayed shut (only the impulse twitch, < 12 deg)" ([int]$w.samples -ge 20 -and $w.hidden1 -eq 'false' -and [double]$w.angle1 -lt 12) "samples=$($w.samples) hidden=$($w.hidden1) largest mesh angle=$($w.angle1)"
 Check "in-car E: the host got out (the exit was not blocked)" ($w.attached -eq 'false') "attached=$($w.attached)"
 
 DoorsNow 'the back seats'

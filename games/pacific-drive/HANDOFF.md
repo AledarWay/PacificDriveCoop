@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2027-01-01 - Rear exit door identity, alpha23 pending
+
+Quick 50/50. Backseat 23/23 also at 15 FPS with -Lag 120,40,1. Driver twitch remains measurable up to 9.8 degrees in these runs. No forced physics changes. Still need a live travel during the exit window.
+
 ## 2027-01-01 - low FPS collision damage, alpha23 pending
 
 Quick 50/50. Alternating default and 15 FPS rear impacts 88/88. Four more at 15 FPS 120,40,1 passed 44/44. Both owners and replicas checked. Oblique collisions and real two-PC play still need coverage.

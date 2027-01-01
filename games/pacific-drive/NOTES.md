@@ -5372,3 +5372,7 @@ Quick 50/50. With HotrodPurple returned after a battery, the host container reje
 ## 2027-01-01 - low FPS collision damage
 
 jan1-hit-base-2: shared 836 cm/s, 15 FPS, gap 67, separation 562, travel 55. The guest moved but kept 2822.3 health. A separate baseline missed the cars entirely. After travel correction jan1-hit-carry-2 saw 3340 cm/s sustained from 1480 closing, with no contact correction. Remove excessive new lateral speed only during the early received impulse, preserving the normal and vertical components. All 12 final focused runs passed including replica damage.
+
+## 2027-01-01 - Rear exit door identity
+
+exit-watch.lua now snapshots numeric world rotation differences against Chassis and requires at least 20 samples per check. Previous RelativeRotation baseline always reported zero. Host / guest / in-car E peaks 9.8 / 4.8 / 9.0 degrees in Quick and 9.4 / 1.2 / 0.3 at 15 FPS on the delayed link. Stationary test on level ground only. Keep the existing thresholds.
