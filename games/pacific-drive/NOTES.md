@@ -5380,3 +5380,7 @@ exit-watch.lua now snapshots numeric world rotation differences against Chassis 
 ## 2027-01-01 - Rear exit impulse
 
 Damping 500 still allowed 8.9 degrees. ShutImpulse reached 13.3. Neither experiment shipped. SetDefaultDoorState after AttemptShut eliminated measured movement and let us stop repeating the shut. Backseat now requires less than 1 degree, no driver opening and a working hinge when reopened on both cars.
+
+## 2027-01-01 - Late weather assets
+
+Weather test covers a preset becoming available during cooldown, replacement after switching away, explicit retry and resetting cooldown at session start. No raw asset references retained. No claim about crash rates or graphics settings.

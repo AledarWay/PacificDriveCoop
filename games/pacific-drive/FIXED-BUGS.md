@@ -17,6 +17,10 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2027-01-01 - Late weather assets
+
+A preset missing on first lookup was cached as false forever. Resolve live weather objects on demand, throttling explicit reloads per path for five seconds.
+
 ## 2027-01-01 - Rear exit impulse
 
 AttemptShut alone left an impulse for the next physics step. Finish immediately with the door blueprint SetDefaultDoorState. Keep the existing safety trace override and release pose filtering on success.

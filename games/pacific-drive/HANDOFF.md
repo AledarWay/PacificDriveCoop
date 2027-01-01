@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2027-01-01 - Late weather assets, alpha23 pending
+
+Packet regression failed on the old cache and passes now. Quick 49/50, range reported an extra TS. Nextzone 50 paired samples peaked at 0.4% sun and fog difference.
+
 ## 2027-01-01 - Rear exit impulse, alpha23 pending
 
 Quick 50/50 and delayed 15 FPS backseat 25/25. All three driver peaks 0.0 degrees in both runs. Verify in-car E on two PCs.

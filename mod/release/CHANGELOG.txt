@@ -21,6 +21,7 @@ World sync:
 - A rear impact at low frame rates now accounts for the receiving car moving during contact. A guard limits extreme sideways launches immediately after a networked hit.
 - Rear seat exit timers now target the original doors and stop when the session ends.
 - Exiting a rear seat now leaves the driver door still and opens the corresponding rear door.
+- Guests recover when a weather preset finishes loading late.
 - Periodic fuel updates no longer overwrite a guest's recent barrel or canister change.
 - Added a safeguard against a parked car pitching forward when a partner takes the wheel.
 - Replaced doors refresh their hinges on the remote car. Wheel and door repairs now

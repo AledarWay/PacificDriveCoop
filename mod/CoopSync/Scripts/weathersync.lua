@@ -141,16 +141,22 @@ local function hookEvents()
     end
 end
 
-local assetCache = {}
+-- Streaming can replace an asset or finish after a failed load. Resolve it
+-- fresh and throttle only explicit loads, never the cheap live-object lookup.
+local retryAt = {}
 local function asset(path)
-    local a = assetCache[path]
-    if a == nil then
+    if not path or path == "" or path == "-" then return nil end
+    local a = SFO(path)
+    if not (a and a:IsValid()) then
+        local now = os.clock()
+        if retryAt[path] and now < retryAt[path] then return nil end
+        retryAt[path] = now + 5
+        pcall(function() LoadAsset(path) end)
         a = SFO(path)
-        if not (a and a:IsValid()) then pcall(function() LoadAsset(path) end) a = SFO(path) end
-        a = (a and a:IsValid()) and a or false
-        assetCache[path] = a
+        if not (a and a:IsValid()) then return nil end
     end
-    return a or nil
+    retryAt[path] = nil
+    return a
 end
 
 -- The guest still in its garage while the host is out in a zone keeps its own garage sky (owner's test 2026-11-14:
@@ -258,7 +264,7 @@ end
 function M.start(playersModule, r)
     Players, role = playersModule, r
     st = { sent = 0, applied = 0, events = 0, todSets = 0, errors = {} }
-    lastPreset, hostWorld = nil, nil
+    lastPreset, hostWorld, retryAt = nil, nil, {}
     local ok, e = pcall(hookEvents)
     if not ok then err("hooks: " .. tostring(e)) end
     if role == "client" then
