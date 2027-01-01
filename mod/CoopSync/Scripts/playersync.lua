@@ -2094,10 +2094,16 @@ function TD.kickTwin(twin, nx, ny, vc, separation, closing)
         if own then
             local p = own:K2_GetActorLocation()
             local dx, dy = l.X - p.X, l.Y - p.Y
-            -- The receiver already has shared velocity. Carry the striker through
-            -- one 30 Hz update at closing speed so physics sees relative motion.
-            local dt = math.min(1 / 20, math.max(1 / 30, TD.frameDt or 0))
-            local travel = vc < 0 and math.min(55, math.max(0, (closing or -vc) * dt)) or 0
+            -- The receiver already moves at shared speed. At 15 FPS its
+            -- first step can consume the whole 55 cm contact allowance.
+            -- Leave some relative approach for the local physics step.
+            local dt = math.min(1 / 15, math.max(1 / 30, TD.frameDt or 0))
+            local travel = 0
+            if vc < 0 then
+                local approach = math.max(0, (closing or -vc) * dt)
+                local carry = -vc * dt + math.min(24, approach * 0.25)
+                travel = math.min(85, approach, math.max(55, carry))
+            end
             local gap = dx * nx + dy * ny - separation
             Twin.stats.contactGap = string.format("gap=%.0f_sep=%.0f_travel=%.0f", gap, separation, travel)
             -- At 16 m/s an 80 ms delivery gap is already 128 cm.

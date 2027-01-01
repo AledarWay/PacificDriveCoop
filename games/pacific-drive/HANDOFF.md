@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2027-01-01 - low FPS collision damage, alpha23 pending
+
+Quick 50/50. Alternating default and 15 FPS rear impacts 88/88. Four more at 15 FPS 120,40,1 passed 44/44. Both owners and replicas checked. Oblique collisions and real two-PC play still need coverage.
+
 ## 2027-01-01 - live loot container capacity
 
 Quick 50/50. With HotrodPurple returned after a battery, the host container rejected the decal. The old test timed a transfer that never started. Verify each rejection leaves one carried item and no container copy, make room and time the accepted put with the original 2000 ms limit. Default and 15 FPS 120,40,1 both passed 17/17. Default delivery took 695 ms. Test-only change.

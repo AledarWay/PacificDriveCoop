@@ -233,14 +233,29 @@ local BUMP_CLOSE = 150 -- cm/s the cars closed in on each other just before it, 
 local HIT_S = 1.0     -- s after a hit: no new one read, the own car held to the shared speed
 local bump = { t = 0 }
 -- the own car moves at vc along (nx, ny) now and is held to it for HIT_S
-local function shareSpeed(r, nx, ny, vc, now)
+-- A second solver step against the overlapping replica can launch the
+-- receiver sideways. Preserve its pre-impact slide and ordinary glancing hits.
+function M.guardSlide(v, h, now)
+    if not h.slide or now > h.slideUntil then return v end
+    local side = v.Y * h.nx - v.X * h.ny
+    local delta = side - h.slide
+    if math.abs(delta) <= h.slideLimit or math.abs(side) <= math.abs(h.slide) then return v end
+    return { X = v.X + delta * h.ny, Y = v.Y - delta * h.nx, Z = v.Z }
+end
+local function shareSpeed(r, nx, ny, vc, now, closing)
     local none = FName("None")
     local v = r:GetPhysicsLinearVelocity(none)
     local cur = v.X * nx + v.Y * ny
     local nv = { X = v.X + nx * (vc - cur), Y = v.Y + ny * (vc - cur), Z = v.Z }
+    local h = { nx = nx, ny = ny, vc = vc, untilT = now + HIT_S }
+    if closing and closing >= BUMP_DV and vc < 0 and bump.v and now - bump.t < 0.15 then
+        h.slide = bump.v.Y * nx - bump.v.X * ny
+        h.slideUntil = now + 0.15
+        h.slideLimit = math.max(600, closing)
+        nv = M.guardSlide(nv, h, now)
+    end
     r:SetPhysicsLinearVelocity(nv, false, none)
-    bump.v = nv
-    bump.hit = { nx = nx, ny = ny, vc = vc, untilT = now + HIT_S }
+    bump.v, bump.hit = nv, h
     return cur
 end
 local function guardSpeed(r, none, v, now)
@@ -256,8 +271,12 @@ local function guardSpeed(r, none, v, now)
             local was = bump.v and (bump.v.X * h.nx + bump.v.Y * h.ny) or cur
             local back = (was - cur) * sgn >= BUMP_DV and cur * sgn < math.abs(h.vc) * 0.7
             if back then M.stats.rebound = (M.stats.rebound or 0) + 1 end
+            local limited = M.guardSlide(v, h, now)
             if back or cur * sgn > math.abs(h.vc) * 1.3 + 100 then
-                v = { X = v.X + h.nx * (h.vc - cur), Y = v.Y + h.ny * (h.vc - cur), Z = v.Z }
+                limited = { X = limited.X + h.nx * (h.vc - cur), Y = limited.Y + h.ny * (h.vc - cur), Z = v.Z }
+            end
+            if limited ~= v then
+                v = limited
                 r:SetPhysicsLinearVelocity(v, false, none)
                 M.stats.guarded = (M.stats.guarded or 0) + 1
             end
@@ -333,7 +352,7 @@ function M.bumpGot(nx, ny, vc, closing)
     -- A BI packet can arrive just after the physics step but before bumpTick
     -- samples it. Read the old velocity before replacing it with shared speed.
     local prev = bump.v
-    local cur = shareSpeed(own.RootComponent, nx, ny, vc, now)
+    local cur = shareSpeed(own.RootComponent, nx, ny, vc, now, closing)
     local pushed = prev and now - bump.t < 0.5 and vc < 0 and cur <= vc
         and prev.X * nx + prev.Y * ny - cur >= BUMP_DV
     M.stats.bumps = (M.stats.bumps or 0) + 1

@@ -38,6 +38,17 @@ Start-Sleep 4
 "  host's twin of the guest's car: " + (Col $hd 'info')
 if ($SetupOnly) { return }
 
+$slide = Send $cd @'
+local T = CoopPlayers.twinModule()
+local h = {nx=0.6, ny=0.8, slide=100, slideLimit=1480, slideUntil=0.15}
+local function probe(side, t)
+    local v = T.guardSlide({X=-740*h.nx-side*h.ny, Y=-740*h.ny+side*h.nx, Z=95}, h, t)
+    assert(math.abs(v.X*h.nx+v.Y*h.ny+740)<0.01 and v.Z==95)
+    return math.floor(v.Y*h.nx-v.X*h.ny+0.5)
+end
+return string.format("%d/%d/%d/%d", probe(3250,0.07), probe(-3250,0.07), probe(800,0.07), probe(3250,0.2))
+'@
+Check "only the early lateral launch is removed, preserving approach, vertical speed and prior slide" ($slide -eq '100/100/800/3250') $slide
 "=== 1. the host drives into the guest's parked car"
 "  host: " + (Col $hd 'aim' 'COL_BACK = 1500')
 Start-Sleep 3
@@ -109,6 +120,9 @@ for ($i = 0; $i -lt 6; $i++) {
 # (a part's change under 0.5 is not applied to the twin (STATE_EPS): small scratches on 21 parts add up to ~3)
 Check "guest: its twin of the host's car shows the host's damage" ($tw -match '^[\d.]+$' -and [math]::Abs([double]$tw - $h1v) -lt 5 -and [double]$tw -lt $h0v - 10) "twin $tw | host's car $h1v (before $h0v)"
 
+$guestCopy = Send $hd "local T=CoopPlayers.twinModule() for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if c:IsValid() and T.isTwin(c) then return tostring(T.twinStateSum(c)) end end return 'missing'"
+$guestNow = [double]((Col $cd 'hp') -replace '^hp=([\d.]+).*', '$1')
+Check "host sees the guest's actual collision damage" ($guestCopy -match '^[\d.]+$' -and [math]::Abs([double]$guestCopy - $guestNow) -lt 5 -and [double]$guestCopy -lt $g0v - 1) "host copy=$guestCopy guest=$guestNow before=$g0v"
 $eh = Send $hd "return CoopPlayers.report()"; $eg = Send $cd "return CoopPlayers.report()"
 Check "no errors on either side" ($eh -notmatch 'errors=[1-9]|ERR' -and $eg -notmatch 'errors=[1-9]|ERR') "host: $eh | guest: $eg"
 "=== RESULT: $script:pass passed, $script:fail failed"

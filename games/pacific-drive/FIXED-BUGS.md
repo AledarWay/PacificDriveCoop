@@ -17,6 +17,10 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2027-01-01 - low FPS collision damage
+
+At 15 FPS a receiver could move 56 cm in the same step as a 55 cm striker correction and take no damage. Account for shared travel up to 85 cm within the existing position cap. Limit extreme lateral velocity changes in the first 150 ms after a received push. Keep game damage and pre-impact slide.
+
 ## 2026-12-31 - contact crash during scratch reload
 
 Reject reentrant and already pending guest loads. Contact now takes the normal direct garage route and verifies one map load. contact-legacy retains the original two loads. Restore the graphics and channel environment after launching the Esc test.

@@ -5368,3 +5368,7 @@ CDB .ecxr on 28E3705945D4633628B04E81C72AC58A showed the game +16928a6 call thro
 ## 2027-01-01 - live loot container capacity
 
 Quick 50/50. With HotrodPurple returned after a battery, the host container rejected the decal. The old test timed a transfer that never started. Verify each rejection leaves one carried item and no container copy, make room and time the accepted put with the original 2000 ms limit. Default and 15 FPS 120,40,1 both passed 17/17. Default delivery took 695 ms. Test-only change.
+
+## 2027-01-01 - low FPS collision damage
+
+jan1-hit-base-2: shared 836 cm/s, 15 FPS, gap 67, separation 562, travel 55. The guest moved but kept 2822.3 health. A separate baseline missed the cars entirely. After travel correction jan1-hit-carry-2 saw 3340 cm/s sustained from 1480 closing, with no contact correction. Remove excessive new lateral speed only during the early received impulse, preserving the normal and vertical components. All 12 final focused runs passed including replica damage.
