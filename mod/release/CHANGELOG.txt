@@ -20,6 +20,7 @@ World sync:
 - A guest already loading a zone or waiting for its car now rejects overlapping zone load requests.
 - A rear impact at low frame rates now accounts for the receiving car moving during contact. A guard limits extreme sideways launches immediately after a networked hit.
 - Rear seat exit timers now target the original doors and stop when the session ends.
+- Exiting a rear seat now leaves the driver door still and opens the corresponding rear door.
 - Periodic fuel updates no longer overwrite a guest's recent barrel or canister change.
 - Added a safeguard against a parked car pitching forward when a partner takes the wheel.
 - Replaced doors refresh their hinges on the remote car. Wheel and door repairs now
@@ -112,8 +113,7 @@ Live two-window test (2026-11-20):
 - Getting out of the own car's back seat by the in-car E: the driver's door no longer swings open together with the
   back door. The game always exits through the driver's door and opens it with a physics impulse; the mod now holds it
   shut with the game's own door-shut and reports the door open to the exit safety check, so the exit is not treated as
-  blocked (no black screen). The back door opens for the exit and the player steps out beside it. The driver's door
-  still twitches briefly (about 8 degrees) from the game's impulse before it is shut - see Known issues.
+  blocked (no black screen). The back door opens for the exit and the player steps out beside it.
 Live two-PC test with a friend (2026-11-20):
 - Going to the next junction together: the guest no longer gets left behind in the old zone when it reaches the zone
   exit before the host and the host's zone save takes a while to arrive (a large save over the internet). The guest

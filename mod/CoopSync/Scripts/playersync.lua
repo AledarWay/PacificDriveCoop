@@ -2798,11 +2798,9 @@ local function carOfPart(a)
     return car
 end
 -- Out of the own car's back seat: the game's exit logically works the driver's door only and opens it with a physics
--- impulse. Hold that door shut with the game's OWN AttemptShut (a rotation hold loses to the simulating mesh; making
--- the mesh kinematic breaks its constraint and the game destroys the door; the physics velocity setters crash). The
+-- impulse. Let the door blueprint finish its own shut before physics integrates that impulse. The
 -- GetFLDoorAngle pre-hook (hookDoors) reports the door open during the window so the game's exit safety trace does not
--- treat the shut door as a blocked exit (black screen). The door still twitches ~8 deg from the open impulse before
--- AttemptShut brakes it - the safe floor (owner's live test 2026-11-20, NOTES). The back door opens for the exit.
+-- treat the shut door as a blocked exit (black screen). Avoid touching velocity or breaking the hinge.
 function TD.backSeatExit(own, n)
     local d1, dn = Twin.door(own, 1), TD.realDoor(own, n)
     local dp = dn and CoopNative_RefPath(Sync.ref(dn))
@@ -2822,8 +2820,14 @@ function TD.backSeatExit(own, n)
         if not d then return end
         TD.doorGuard = true
         pcall(function() d:AttemptShut() end)
+        -- On success let subsequent real interactions reach the other player immediately.
+        local reset = pcall(function() d:SetDefaultDoorState() end)
         TD.doorGuard = false
-        CoopSyncAfter(10, holdDriverShut)
+        if reset then
+            TD.backSeatPoseUntil = nil
+        else
+            CoopSyncAfter(10, holdDriverShut)
+        end
     end
     holdDriverShut()
     CoopSyncAfter(TD.EXIT_SHUT_MS, function()

@@ -17,6 +17,10 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2027-01-01 - Rear exit impulse
+
+AttemptShut alone left an impulse for the next physics step. Finish immediately with the door blueprint SetDefaultDoorState. Keep the existing safety trace override and release pose filtering on success.
+
 ## 2027-01-01 - Rear exit door identity
 
 Rear exit timers used paths that could resolve to replacement doors. Use weak handles for the doors and car, cancel stale timers on stop or a newer exit, and scope the angle override and outgoing pose filter to the original objects. Preventive fix from code review.

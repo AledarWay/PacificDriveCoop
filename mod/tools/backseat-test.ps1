@@ -64,7 +64,7 @@ foreach ($side in @(@{ name = 'host'; dir = $hd; n = 3 }, @{ name = 'guest'; dir
     $w = KV (Send $d "return EW_READ()")
     "  exit: $($w.raw)"
     Check "$who`: its back door opened for the exit" ($w.opened -match "$bn") "opened $($w.opened)"
-    Check "$who`: the driver's mesh stayed visible and in its shut pose throughout" ([int]$w.samples -ge 20 -and $w.hidden1 -eq 'false' -and [double]$w.angle1 -lt 10) "samples=$($w.samples) hidden=$($w.hidden1) largest mesh angle=$($w.angle1)"
+    Check "$who`: the driver's mesh stayed visible and in its shut pose throughout" ([int]$w.samples -ge 20 -and $w.hidden1 -eq 'false' -and $w.opened -notmatch '1' -and [double]$w.angle1 -lt 1) "samples=$($w.samples) hidden=$($w.hidden1) largest mesh angle=$($w.angle1)"
     # (by the back door: its x nearer the back door's than the driver's door's; on the left side, out of the car)
     $tw = Send $od "return string.format('%.0f/%.0f', TW[1], TW[$bn])"
     $t1, $t3 = $tw -split '/'
@@ -74,11 +74,18 @@ foreach ($side in @(@{ name = 'host'; dir = $hd; n = 3 }, @{ name = 'guest'; dir
     $byBack = [math]::Abs((X $e) - (X $dB)) -lt [math]::Abs((X $e) - (X $w.door1))
     $sideOk = if ($bn -eq 3) { (Y $e) -lt -80 } else { (Y $e) -gt 80 }
     Check "$who`: out by the back door (beside it, not by the driver's door)" ($w.attached -eq 'false' -and $byBack -and $sideOk) "end $e | door1 $($w.door1) door$bn $dB"
+    $driver = 'local t = CoopPlayers.twinModule() local car = t.ownCar() local door = t.door(car, 1) '
+    Send $d ($driver + 'door:AttemptOpen() return "opening"') | Out-Null
+    Start-Sleep 2
+    $hinge = Send $d ($driver + 'return tostring(t.doorOpen(car, 1) and not door.PhysicsConstraint:IsBroken())')
+    Send $d ($driver + 'door:AttemptShut() return "closing"') | Out-Null
+    Start-Sleep 2
+    $closed = Send $d ($driver + 'return tostring(door and not t.doorOpen(car, 1))')
+    Check "$who driver hinge survives rear exit and opens and shuts again" ($hinge -eq 'true' -and $closed -eq 'true') "opened intact=$hinge shut=$closed"
 }
 
 # (the in-car E exit - the owner's live path 2026-11-20, missed by the ExitDoor-highlight exit above: the game opens
-# the driver's door with a physics impulse; TD.backSeatExit holds it shut via AttemptShut + GetFLDoorAngle->open so the
-# exit is not blocked. The driver's door may twitch ~8 deg from the impulse - allowed < 12; the back door opens.)
+# the driver's door with a physics impulse. Its blueprint must finish closing it before the first physics step.)
 "=== the host out of its own back seat by the in-car E (the live path)"
 if ((Send $hd $att) -match 'true') { "  out first: " + (Out $hd); Start-Sleep 5 }
 "  free the back seat: " + (Send $hd "local sl = CoopPlayers.twinModule().ownCar().SLOT_BackSeatLeft.ItemSlot local n = sl.Items:GetArrayNum() if n > 0 then sl:RemoveItem(sl.Items[1]) end return n .. ' -> ' .. sl.Items:GetArrayNum()")
@@ -101,7 +108,7 @@ $w = KV (Send $hd "return EW_READ()")
 "  exit: $($w.raw)"
 Check "the host sat in its back seat 3" ($inSeat -eq "3") "seat: $inSeat"
 Check "in-car E: its back door opened for the exit" ($w.opened -match "3") "opened $($w.opened)"
-Check "in-car E: the driver's door stayed shut (only the impulse twitch, < 12 deg)" ([int]$w.samples -ge 20 -and $w.hidden1 -eq 'false' -and [double]$w.angle1 -lt 12) "samples=$($w.samples) hidden=$($w.hidden1) largest mesh angle=$($w.angle1)"
+Check "in-car E: the driver's door stayed shut (no opening impulse, < 1 deg)" ([int]$w.samples -ge 20 -and $w.hidden1 -eq 'false' -and $w.opened -notmatch '1' -and [double]$w.angle1 -lt 1) "samples=$($w.samples) hidden=$($w.hidden1) largest mesh angle=$($w.angle1)"
 Check "in-car E: the host got out (the exit was not blocked)" ($w.attached -eq 'false') "attached=$($w.attached)"
 
 DoorsNow 'the back seats'

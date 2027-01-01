@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2027-01-01 - Rear exit impulse, alpha23 pending
+
+Quick 50/50 and delayed 15 FPS backseat 25/25. All three driver peaks 0.0 degrees in both runs. Verify in-car E on two PCs.
+
 ## 2027-01-01 - Rear exit door identity, alpha23 pending
 
 Quick 50/50. Backseat 23/23 also at 15 FPS with -Lag 120,40,1. Driver twitch remains measurable up to 9.8 degrees in these runs. No forced physics changes. Still need a live travel during the exit window.

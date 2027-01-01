@@ -5376,3 +5376,7 @@ jan1-hit-base-2: shared 836 cm/s, 15 FPS, gap 67, separation 562, travel 55. The
 ## 2027-01-01 - Rear exit door identity
 
 exit-watch.lua now snapshots numeric world rotation differences against Chassis and requires at least 20 samples per check. Previous RelativeRotation baseline always reported zero. Host / guest / in-car E peaks 9.8 / 4.8 / 9.0 degrees in Quick and 9.4 / 1.2 / 0.3 at 15 FPS on the delayed link. Stationary test on level ground only. Keep the existing thresholds.
+
+## 2027-01-01 - Rear exit impulse
+
+Damping 500 still allowed 8.9 degrees. ShutImpulse reached 13.3. Neither experiment shipped. SetDefaultDoorState after AttemptShut eliminated measured movement and let us stop repeating the shut. Backseat now requires less than 1 degree, no driver opening and a working hinge when reopened on both cars.

@@ -163,9 +163,6 @@ entry, note whether the door highlighted and which player last drove the car.
 - When you take the other car's wheel, the mod waits briefly for the seat and doors to settle.
   A safeguard checks for a sudden nose dive just after taking control in Park. If the car tips
   or a nearby repair jolts your parked car, send both reports and note the gear and road slope.
-- Getting out of the back seat by the in-car E, the driver's door twitches briefly (about 8 degrees) before it shuts.
-  The game always exits through the driver's door and opens it with a physics impulse; the mod holds it shut and opens
-  the back door for the exit, but the impulse twitch remains. The exit itself works normally.
 - In alpha23, guests can use an anchor once the host confirms the pickup. On slow connections
   it can take a moment for the anchor to appear in the guest's hands.
 - The zone's light can look brighter in one game than in the other. The mod syncs the time of day and the
