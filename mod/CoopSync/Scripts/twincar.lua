@@ -391,18 +391,21 @@ M.equipStats = { sent = 0, applied = 0, local_ = 0, owner = 0, errors = 0 }
 
 -- slot name -> "archetype path@context" of a named container's non-empty slots (`insts`: slot -> the item, filled
 -- when given)
-local function contents(cont, insts)
+local function contents(cont, insts, itemsOnly)
     local t = {}
     local names = {}
     cont:GetSlotNames(names)
     for i = 1, #names do
         local n = names[i]:get()
         local sl = cont:GetSlot(n)
-        local it = sl and sl:IsValid() and sl.Items:GetArrayNum() > 0 and sl.Items[1] or nil
-        -- (a slot can hold a dead entry: one bad slot stopped the whole car's EQ line)
-        if it and it:IsValid() and it.Archetype and it.Archetype:IsValid() then
+        local items = sl and sl:IsValid() and sl.Items
+        local it = items and items:GetArrayNum() > 0 and items[1]
+        local arch = it and it:IsValid() and it.Archetype
+        -- A slot can hold a dead entry. Lights and paint only need live
+        -- items, so avoid serializing every archetype and creation context.
+        if arch and arch:IsValid() then
             local k = n:ToString()
-            t[k] = Sync.ref(it.Archetype) .. "@" .. tostring(it.CreateContext)
+            if not itemsOnly then t[k] = Sync.ref(arch) .. "@" .. tostring(it.CreateContext) end
             if insts then insts[k] = it end
         end
     end
@@ -482,7 +485,7 @@ function M.paintLine(cont)
     cont = cont or realContainer()
     if not (cont and cont:IsValid()) then return nil end
     local insts = {}
-    contents(cont, insts)
+    contents(cont, insts, true)
     local keys = {}
     for k in pairs(insts) do keys[#keys + 1] = k end
     table.sort(keys)
@@ -507,7 +510,7 @@ function M.applyPaint(twin, s)
     local cont = e and Sync.deref(e.cont)
     if not (cont and s) then return 0 end
     local insts = {}
-    contents(cont, insts)
+    contents(cont, insts, true)
     local n = 0
     for slot, want in s:gmatch("([^=;]+)=([^;]+)") do
         local paint, decal = want:match("^([^|]*)|(.*)$")
@@ -1192,7 +1195,7 @@ local function lightsOf(car, cont)
         list[#list + 1] = { "body|" .. x:GetFName():ToString(), Sync.ref(x), nil, true }
     end
     local insts = {}
-    contents(cont, insts)
+    contents(cont, insts, true)
     for slot, it in pairs(insts) do
         local a = it:GetActorManifestation()
         if a and a:IsValid() then
@@ -2157,22 +2160,22 @@ function M.applyPose(twin, s)
     M.light(twin)
     local c = poseComps(twin)
     -- the twin's speedometer would set its needles from the twin (speed 0, the local fuel) every frame
-    local sp = c["SP@actor"] and Sync.deref(c["SP@actor"])
+    local sp = not c.spStopped and c["SP@actor"] and Sync.deref(c["SP@actor"])
     if sp and not c.spStopped then pcall(function() sp:SetActorTickEnabled(false) end) c.spStopped = true end
     local n = 0
-    local carXf = twin:GetTransform()
     -- (a door that did not move in the car since the last pose is left alone: the twin's door parts are attached and
     -- follow it; all again once a second in case something else moved one)
     local now = os.clock()
     -- (the same pose again - 3 applies per pose line, a parked car's pose unchanged for minutes - only once a second:
     -- 4 ms an apply, the costliest part of the mod's frame; soak test 2026-10-28)
     if s == c.lastPose and now - (c.fullAt or 0) <= 1 then return 0 end
+    local carXf = twin:GetTransform()
     c.lastPose = s
     if not c.last or now - (c.fullAt or 0) > 1 then c.last, c.fullAt = {}, now M.muteDoorBreak(twin) end
     for name, x, y, z, p, yw, r in s:gmatch("([%w_%.]+)=([^,]+),([^,]+),([^,]+),([^,]+),([^,]+),([^;]+)") do
         local comp
+        local key = x .. "," .. y .. "," .. z .. "," .. p .. "," .. yw .. "," .. r
         if name:byte(1) == 68 and name:find("^D%d%.") then -- "D<n>."
-            local key = x .. "," .. y .. "," .. z .. "," .. p .. "," .. yw .. "," .. r
             -- (native cars: a door the game opened here simulates - the pose leaves it, M.doorLocal: playersync)
             -- (and not while a shut this side did holds: M.shutEase's hold)
             local dn = tonumber(name:sub(2, 2))
@@ -2184,15 +2187,21 @@ function M.applyPose(twin, s)
             end
             c.last[name] = key
         else
-            comp = c[name] and Sync.deref(c[name])
+            -- A new clock reading or a moving needle does not require
+            -- repositioning all unchanged wheels and fixtures. Refresh at
+            -- least once per second with the existing full pose pass.
+            if c.last[name] ~= key then comp = c[name] and Sync.deref(c[name]) end
         end
         if comp then
-            pcall(function()
+            local applied = pcall(function()
                 local w = KML:ComposeTransforms(KML:MakeTransform({ X = tonumber(x), Y = tonumber(y), Z = tonumber(z) },
                     { Pitch = tonumber(p), Yaw = tonumber(yw), Roll = tonumber(r) }, { X = 1, Y = 1, Z = 1 }), carXf)
                 comp:K2_SetWorldLocationAndRotation(w.Translation, KML:Quat_Rotator(w.Rotation), false, {}, true)
             end)
-            n = n + 1
+            if applied then
+                c.last[name] = key
+                n = n + 1
+            end
         end
     end
     applyWipers(twin, s)

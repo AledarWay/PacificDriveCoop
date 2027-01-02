@@ -5,6 +5,10 @@
 -- menu (pause menu item) and the F7 panel (lobby + debug actions, a fallback when the pause-menu UI breaks).
 -- Tests still start the sync modules by commands (CoopDev).
 CoopSyncTraceTag = "sync"
+-- Short-lived packet and component wrappers dominate allocations in the
+-- sync state. Let Lua 5.4 collect young objects separately from long-lived
+-- world tables. This does not trigger or change Unreal's garbage collector.
+if _VERSION == "Lua 5.4" then pcall(collectgarbage, "generational") end
 -- (test games only: every failed pcall counted by its message into <COOPDEV_DIR>/pcall-errors.txt - a UE4SS call that
 -- throws, repeated, degrades the Lua state even caught; a guest crashed once on a freed object, 2026-11-13)
 do

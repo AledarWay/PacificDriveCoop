@@ -29,10 +29,13 @@ function Check($name, [bool]$ok, $detail) {
 # at hundreds of fps); the loop cancels its own delayed action: UE4SS ignores the callback's return value, and a
 # loop left running wrote into the car after its map was gone - the game crashed on the next travel.
 function Shift($dir, [string]$carExpr) {
-    Send $dir "local c = $carExpr local m = FindFirstOf('BP_CarManager_C') m.MyCarGearBox = 0 local t0 = os.clock() local h h = LoopInGameThreadWithDelay(1, function() local dt = os.clock() - t0 if dt > 10 then CancelDelayedAction(h) return end if dt > 4 then m.MyCarGearBox = 1 c.UserThrottleInput = 0 c.RawThrottle = 0 c.ThrottleTarget = 0 c.ThrottleCurrent = 0 c.UserBrakeInput = 1 c.BrakeTarget = 1 c.BrakeCurrent = 1 c.UserHandBrakeInput = 1 return end c.UserThrottleInput = 1 c.RawThrottle = 1 c.ThrottleTarget = 1 c.ThrottleCurrent = 1 c.UserBrakeInput = 0 c.BrakeTarget = 0 c.BrakeCurrent = 0 c.UserHandBrakeInput = 0 end) return 'driving'"
+    Send $dir "local c = $carExpr local m = FindFirstOf('BP_CarManager_C') local ch, mh = CoopNative_RefPath(CoopSync.ref(c)), CoopNative_RefPath(CoopSync.ref(m)) PAIR_RELEASE = false m.MyCarGearBox = 0 local t0 = os.clock() local h h = LoopInGameThreadWithDelay(1, function() local dt = os.clock() - t0 local c, m = CoopNative_Get(ch), CoopNative_Get(mh) if not c or not m or dt > 50 or PAIR_RELEASE then CancelDelayedAction(h) return end if dt > 4 then m.MyCarGearBox = 1 c.UserThrottleInput = 0 c.RawThrottle = 0 c.ThrottleTarget = 0 c.ThrottleCurrent = 0 c.UserBrakeInput = 1 c.BrakeTarget = 1 c.BrakeCurrent = 1 c.UserHandBrakeInput = 1 return end c.UserThrottleInput = 1 c.RawThrottle = 1 c.ThrottleTarget = 1 c.ThrottleCurrent = 1 c.UserBrakeInput = 0 c.BrakeTarget = 0 c.BrakeCurrent = 0 c.UserHandBrakeInput = 0 end) return 'driving'"
 }
+. "$t\car-pair.ps1"
 function CopiesMatch($label) {
-    $h = Cars $hd; $c = Cars $cd
+    $h, $c = Measure-CarPair 'carsInfo'
+    $gap = [math]::Abs([long]$h.sample_ms - [long]$c.sample_ms)
+    Check "$label simultaneous position samples" ($gap -le 100) "sample gap $gap ms"
     $e1 = Dist $c.copy $h.own; $e2 = Dist $h.copy $c.own
     Check "$label guest's copy of the host's car on it (<= 30)" ($e1 -le 30) "host car $($h.own) | guest copy $($c.copy) | error $e1"
     Check "$label host's copy of the guest's car on it (<= 30)" ($e2 -le 30) "guest car $($c.own) | host copy $($h.copy) | error $e2"
@@ -62,6 +65,12 @@ CopiesMatch "host car moved:"
 "=== 3. the guest drives its own car"
 "  guest: " + (Shift $cd "CoopPlayers.ownCarActor()"); Start-Sleep 13
 CopiesMatch "guest car moved:"
+foreach ($dir in $hd, $cd) { Send $dir "PAIR_RELEASE = true return 'released'" | Out-Null }
+$endH = Cars $hd; $endC = Cars $cd
+Check "both native copies suppress redundant mesh layouts while driving" (
+    $endH.native_ack -eq 'true' -and $endC.native_ack -eq 'true' -and
+    $endH.layouts_sent -eq $h.layouts_sent -and $endC.layouts_sent -eq $c.layouts_sent
+) "sent host $($h.layouts_sent) -> $($endH.layouts_sent) guest $($c.layouts_sent) -> $($endC.layouts_sent)"
 
 if ($Scenario -eq 'guestLeaves') {
     "=== 4. the guest goes home (its car with it); the host's copy of it goes"

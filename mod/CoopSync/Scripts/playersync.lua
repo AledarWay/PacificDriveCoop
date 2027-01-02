@@ -170,6 +170,7 @@ end
 -- opts.ghost, a GHOST (carghost.lua: plain mesh actors with the owner's visible meshes, no game logic). The client
 -- shows the host's car (C lines), the host the client's (G lines). The owner describes its car's meshes on Y lines
 -- (every LAYOUT_MS, a new seq when they changed). Copies are removed in the travel pre-hooks.
+--   YN <time> <1 native copy alive / 0 need mesh fallback>
 --   Y <time> <seq> <i> <n> <kind|mesh|x|y|z|pitch|yaw|roll|sx|sy|sz>
 local ownCar = false
 local garage = false -- lobby in the garage: each player in its own garage, only the players' puppets (P lines) and the sky
@@ -211,6 +212,7 @@ local function spawnCarCopy(sample)
             st.carCopies = (st.carCopies or 0) + 1
             return twin
         end
+        if not st.twinFailed then M.send("YN", "0") end
         st.twinFailed = tostring(why)
     end
     if useTwin and not target.equip and not st.twinFailed then return nil end -- (wait for the owner's first EQ)
@@ -289,6 +291,12 @@ local function slotSig(car)
 end
 local function sendLayout(car, outPath)
     local now = M.nowMs()
+    -- Native copies use EQ. Keep the legacy mesh stream for initial
+    -- contact, missing acknowledgements and clients using ghost fallback.
+    if layoutOut.nativeUntil then
+        if now < layoutOut.nativeUntil then return end
+        layoutOut.nativeUntil, layoutOut.calls = nil, 0
+    end
     if now - layoutOut.sentMs < LAYOUT_MS then return end
     layoutOut.sentMs = now
     local okQ, quick = pcall(slotSig, car)
@@ -296,6 +304,7 @@ local function sendLayout(car, outPath)
         -- unchanged: the same lines once more every 2nd time, for a late receiver
         layoutOut.calls = (layoutOut.calls or 0) + 1
         if layoutOut.calls % 2 == 1 then
+            st.layoutsSent = (st.layoutsSent or 0) + 1
             for i, l in ipairs(layoutOut.lines) do
                 append(outPath, string.format("Y\t%d\t%d\t%d\t%d\t%s", now, layoutOut.seq, i, #layoutOut.lines, l))
             end
@@ -437,10 +446,21 @@ TD.busyCache = { ms = -1e9, s = "-" }
 -- Equipment of the cars (twincar "Equipment"): the owner's car contents on EQ lines (checked every 400 ms, sent when
 -- changed and every 10 s for a late receiver); what the local player changes on the other's twin goes back as EX.
 TD.equipOut = { line = nil, sentMs = -1e9, checkMs = -1e9 }
+-- When both drivers are inside their respective cars they cannot swap
+-- exterior parts or use each other's trunks. Keep incoming changes, health,
+-- controls and live door poses immediate. Resume regular polls on exit.
+function TD.bothDriving()
+    local p = target.player
+    return CoopSyncHitch and (CoopSyncHitch.modMs or 0) >= 5
+        and not TD.drivenBy and not TD.driving
+        and TD.ownDriverAt and M.nowMs() - TD.ownDriverAt < 400
+        and lastPlayerRecv and M.nowMs() - lastPlayerRecv < 500
+        and p and p.seat == 1 and p.tag == (role == "host" and "G" or "H")
+end
 function TD.sendEquip()
     local now = M.nowMs()
     -- A two-second poll missed a complete take-off/refit between samples.
-    if now - TD.equipOut.checkMs < 400 then return end
+    if now - TD.equipOut.checkMs < (TD.bothDriving() and 1200 or 400) then return end
     TD.equipOut.checkMs = now
     local ok, line = pcall(Twin.equipLine)
     if not (ok and line) then return end
@@ -500,7 +520,7 @@ end
 TD.lightsOut = { line = nil, sentMs = -1e9, checkMs = -1e9 }
 function TD.sendLights(car)
     local now = M.nowMs()
-    if now - TD.lightsOut.checkMs < 200 then return end
+    if now - TD.lightsOut.checkMs < (TD.bothDriving() and 400 or 200) then return end
     TD.lightsOut.checkMs = now
     local ok, line = pcall(Twin.lightLine, car)
     local held = Twin.heldLightLine and Twin.heldLightLine() -- (sitting in the other's twin: the own car's as it was)
@@ -531,6 +551,10 @@ function TD.equipTick(c)
     -- (every 0.5 s; the part state every 1 s: a repair is no quick action - 6 ms a check, soak test profile 2026-10-28)
     if now - (TD.equipWatchMs or 0) < 500 then return end
     TD.equipWatchMs = now
+    if now - (layoutOut.ackAt or -1e9) >= 3000 then
+        layoutOut.ackAt = now
+        M.send("YN", "1")
+    end
     -- (a door put on the twin - by the owner's line or by the local player - binds the game's OnConstraintBroken handler,
     -- which destroys the OWN car's door of that number when the twin's breaks: muted every 0.5 s here, not only with a
     -- full pose once a second. Owner's alpha 20 test: both had just put a driver's door back, the host got into the
@@ -553,9 +577,19 @@ function TD.equipTick(c)
         TD.paintSeqApplied, TD.paintAt = target.paintSeq, now
         timed("eq_paint", function() Twin.applyPaint(c, target.paint) end)
     end
-    if target.lights then timed("eq_lights", function() Twin.applyLights(c, target.lights) end) end -- (again every time: the twin's own logic sets them)
+    -- Changed lights still apply on the next equipment poll. Reassert
+    -- unchanged lights less often when both drivers are in their own cars.
+    if target.lights and (target.lights ~= TD.lastLights or not TD.bothDriving()
+        or now - (TD.lastLightsAt or -1e9) >= 1500) then
+        timed("eq_lights", function() Twin.applyLights(c, target.lights) end)
+        TD.lastLights, TD.lastLightsAt = target.lights, now
+    end
     local t0 = os.clock()
-    local ok, ch = pcall(Twin.watchEquip, c)
+    local ok, ch = true, {}
+    if not TD.bothDriving() or now - (TD.lastEquipPoll or -1e9) >= 1500 then
+        TD.lastEquipPoll = now
+        ok, ch = pcall(Twin.watchEquip, c)
+    end
     TD.prof("eq_watch", t0)
     if not ok then return end
     for _, x in ipairs(ch) do
@@ -1152,7 +1186,9 @@ function TD.nativeTick()
     pcall(TD.ownDoorFlags, own)
     local now = M.nowMs()
     if TD.drivenBy or Twin.restoreAt then Twin.checkOwnerRefit(own) end
-    if tw and now - (TD.reconcileAt or 0) >= 100 then TD.reconcileAt = now pcall(TD.twinDoorReconcile, tw) end
+    local interval = TD.bothDriving() and not (target.pose and target.pose:find("D%d%.MainMesh="))
+        and not next(Twin.doorLocal) and 400 or 100
+    if tw and now - (TD.reconcileAt or 0) >= interval then TD.reconcileAt = now pcall(TD.twinDoorReconcile, tw) end
 end
 -- The way out of a seat (owner, alpha 17: "getting out of the passenger seat must need aiming at the door + E, now E
 -- anywhere teleports"): the game's exit is its ExitDoor highlight (UICollision_ExitHandle / 2, by the driver's door) and
@@ -2012,7 +2048,7 @@ end
 TD.store = { checkMs = -1e9, sent = nil, sentMs = -1e9, tickMs = -1e9 }
 function TD.sendStore()
     local now = M.nowMs()
-    if now - TD.store.checkMs < 1000 then return end
+    if now - TD.store.checkMs < (TD.bothDriving() and 4000 or 1000) then return end
     TD.store.checkMs = now
     local ok, line = pcall(Twin.Store.ownLine)
     if not (ok and line) then return end
@@ -2036,7 +2072,7 @@ function TD.storeTick(twin)
         near = (a.X - b.X) ^ 2 + (a.Y - b.Y) ^ 2 < 1500 ^ 2
     end
     local ok, changes = true, nil
-    if now - (TD.store.changesMs or 0) >= (near and 1000 or 5000) then
+    if now - (TD.store.changesMs or 0) >= (near and not TD.bothDriving() and 1000 or 5000) then
         TD.store.changesMs = now
         local t0 = os.clock()
         ok, changes = pcall(Twin.Store.changes, twin)
@@ -2233,7 +2269,9 @@ function TD.musicTick(c)
         if cur == target.nextTrack and now - (target.nextAt or 0) < 15000 then return end
         if now - TD.music.tryMs < 1000 then return end
         TD.music.tryMs = now
+        TD.music.applying = true
         local ok, played = pcall(Twin.playTrack, want, TD.ownerPos)
+        TD.music.applying = false
         st.trackPlayed = (st.trackPlayed or 0) + ((ok and played) and 1 or 0)
         st.lastTrack = (ok and played) and want or ("miss:" .. want)
         return
@@ -2254,12 +2292,14 @@ function TD.musicTick(c)
     end
 end
 function TD.onChannel(comp, dir)
-    local part = comp:GetOwner()
+    -- Only a nested automatic skip is an echo. A real button press can
+    -- arrive immediately after the station was brought back into sync.
+    if M.stopped or TD.music.applying then return end
     if garage then
         if role == "host" then return end
     else
         -- (a radio following the station: its channel change is the station's - not the follower's own track change)
-        if not TD.following(nil) or M.nowMs() - TD.music.tryMs < 2500 then return end
+        if not TD.following(nil) then return end
     end
     TD.music.holdMs = M.nowMs() + 2000
     append(outFile, string.format("RK\t%d\t%d", M.nowMs(), dir))
@@ -3652,6 +3692,7 @@ local function sendTick()
                 pcall(Twin.keepDriven, dg)
             end
         end
+        TD.ownDriverAt = seat == 1 and tag == (role == "host" and "H" or "G") and M.nowMs() or nil
         append(outFile, string.format("P\t%d\t%s\t%d\t%s", M.nowMs(), xform(pawn), seat, seat ~= 0 and tag or "-"))
         st.sent = st.sent + 1
         trace("self", pawn:K2_GetActorLocation())
@@ -4227,17 +4268,19 @@ function TD.twinFrame()
         local which, actor, tgt = e[1], e[2], e[3]
         local drivenHere = TD.driving and ((which == "car" and TD.driving == "H") or (which == "otherCar" and TD.driving == "G"))
         if drivenHere and actor and TD.entryBase then TD.checkEntry(actor) end
-        if actor and Twin.isTwin(actor) then pcall(Twin.doorEase, actor, dt) end
-        if actor and Twin.isTwin(actor) and not drivenHere then
+        local isTwin = actor and Twin.isTwin(actor)
+        if isTwin then pcall(Twin.doorEase, actor, dt) end
+        if isTwin and not drivenHere then
             -- Sample the impulse before advancing the kinematic twin. Waiting
             -- for the next network apply can miss two physics steps.
             TD.bump(actor, tgt.vel)
             local zero = { X = 0, Y = 0, Z = 0, Yaw = 0 }
             -- (a passenger: drawn in the past, smooth; the driver: where it is now - its own input must show at once)
-            if TD.inTwin(actor) and inGhost.seat ~= 1 then
+            local seated = TD.inTwin(actor)
+            if seated and inGhost.seat ~= 1 then
                 local loc, rot = TD.carInterp(which)
                 if loc then follow(actor, tgt, zero, true, 1, { loc = loc, rot = rot }) st.twinInterp = (st.twinInterp or 0) + 1 end
-            elseif TD.inTwin(actor) or TD.OUTSIDE_EVERY_FRAME then
+            elseif seated or TD.OUTSIDE_EVERY_FRAME then
                 -- (its driver, and from outside: where it is now, the old 0.6 per 33 ms step as a share of the way per
                 -- this frame's time. Outside it was moved by the apply loop, 30 times a second, toward a sample
                 -- extrapolated along its velocity and pulled back at each new sample: at 50+ fps the owner saw the
@@ -4514,6 +4557,12 @@ local function applyTick()
         elseif t[1] == "EF" then
             -- the complete status-effect set after a repair, or from the side currently driving this side's car
             st.lastEf = Twin.ownerEffects(t[3] or "", t[4] or "", tonumber(t[5])) st.stateEfDone = (st.stateEfDone or 0) + 1
+        elseif t[1] == "YN" then
+            if t[3] == "1" then
+                layoutOut.nativeUntil = M.nowMs() + 9000
+            elseif t[3] == "0" and layoutOut.nativeUntil then
+                layoutOut.nativeUntil, layoutOut.sentMs, layoutOut.calls = nil, -1e9, 0
+            end
         elseif t[1] == "Y" then
             takeLayoutLine(t)
         elseif t[1] == "G" and role == "host" then
@@ -5008,8 +5057,8 @@ function M.carsInfo()
     local copy = role == "client" and (ownCar and carPath or nil) or otherCarPath
     local cp = Sync.deref(copy)
     local kind = cp and (Twin.isTwin(cp) and "twin" or "ghost") or "-"
-    return string.format("cars=%d copy_kind=%s own=%s copy=%s copies_spawned=%d ghost_meshes=%d layouts_sent=%d layouts_received=%d copies_removed=%d other_gone=%d copy_lost=%d split=%s",
-        n, kind, at(own), at(copy), st.carCopies or 0, st.ghostMeshes or 0, st.layoutsSent or 0, st.layoutsReceived or 0, st.copiesRemoved or 0, st.otherCarGone or 0, st.copyLost or 0, tostring(st.split == true))
+    return string.format("cars=%d copy_kind=%s own=%s copy=%s copies_spawned=%d ghost_meshes=%d layouts_sent=%d layouts_received=%d copies_removed=%d other_gone=%d copy_lost=%d split=%s native_ack=%s",
+        n, kind, at(own), at(copy), st.carCopies or 0, st.ghostMeshes or 0, st.layoutsSent or 0, st.layoutsReceived or 0, st.copiesRemoved or 0, st.otherCarGone or 0, st.copyLost or 0, tostring(st.split == true), tostring((layoutOut.nativeUntil or 0) > M.nowMs()))
 end
 
 -- Ignition / lever as this side sees them, and the K traffic (for the tests).
@@ -5250,7 +5299,8 @@ function M.start(syncModule, r, channelDir, opts)
     -- the session belongs to this map: stop once the game travels elsewhere (home, death), so a player
     -- in its own garage does not show up walking around in the other player's zone
     local startAddr = Sync.worldAddr()
-    TD.rearExit = nil
+    TD.rearExit, TD.ownDriverAt, TD.lastEquipPoll = nil, nil, nil
+    TD.lastLights, TD.lastLightsAt = nil, nil
     M.stopped = false
     -- a generation per start: the loops of an earlier start (the garage lobby) end without stopping this one
     M.gen = (M.gen or 0) + 1

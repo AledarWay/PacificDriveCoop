@@ -47,12 +47,24 @@ local function loop(ms, fn)
     end)
     return h
 end
-local function manager() return FindFirstOf("BP_ToDManager_C") end
-local function director() return FindFirstOf("BP_ToDDirector_C") end
+-- Session-local weak references. A previous world's controller may
+-- still exist until GC even on a revisit to the same map.
+local handles = {}
+local function first(cls)
+    local obj = handles[cls] and CoopNative_Get(handles[cls])
+    if obj then return obj end
+    obj = FindFirstOf(cls)
+    if CoopNative_RefPath and obj and obj:IsValid() then
+        handles[cls] = CoopNative_RefPath((obj:GetFullName():gsub("^%S+ ", "")))
+    end
+    return obj
+end
+local function manager() return first("BP_ToDManager_C") end
+local function director() return first("BP_ToDDirector_C") end
 local function short(o) return (o:GetFullName():gsub("^%S+ ", "")) end
 -- this world's name (the persistent level's map), and the ARC map view in it
 local function worldName()
-    local pc = FindFirstOf("PlayerController")
+    local pc = first("PlayerController")
     local p = pc and pc.Pawn
     if not (p and p:IsValid()) then return nil end
     return p:GetFullName():match("^%S+%s+/[^.]*%.([^:]+):PersistentLevel")
@@ -63,13 +75,23 @@ local mvCache, mvAt, mvWorld = {}, -100, nil
 local function mapviews()
     local w = worldName()
     local fresh = os.clock() - mvAt < 20 and w == mvWorld
-    for _, a in ipairs(mvCache) do if not a:IsValid() then fresh = false end end
-    if fresh then return mvCache end
+    if fresh then
+        local live = {}
+        for i, id in ipairs(mvCache) do
+            live[i] = CoopNative_Get(id)
+            if not live[i] then fresh = false break end
+        end
+        if fresh then return live end
+    end
     local r = {}
     for _, a in ipairs(FindAllOf("BP_GobblerMapview_C") or {}) do
         if a:IsValid() and w and a:GetFullName():find("." .. w .. ":PersistentLevel", 1, true) then r[#r + 1] = a end
     end
-    mvCache, mvAt, mvWorld = r, os.clock(), w
+    mvCache, mvAt, mvWorld = {}, os.clock(), w
+    for i, a in ipairs(r) do
+        mvCache[i] = CoopNative_RefPath and CoopNative_RefPath(short(a))
+        if not mvCache[i] then mvAt = -100 break end
+    end
     return r
 end
 local function mapview() return mapviews()[1] end
@@ -263,6 +285,7 @@ end
 
 function M.start(playersModule, r)
     Players, role = playersModule, r
+    handles, mvCache, mvAt, mvWorld = {}, {}, -100, nil
     st = { sent = 0, applied = 0, events = 0, todSets = 0, errors = {} }
     lastPreset, hostWorld, retryAt = nil, nil, {}
     local ok, e = pcall(hookEvents)

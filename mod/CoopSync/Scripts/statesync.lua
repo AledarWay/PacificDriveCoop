@@ -2991,12 +2991,12 @@ end
 local function detectOne(key, live)
     local path = CoopSyncMap[key]
     if not path then return end
-    local a = Sync.deref(path)
-    if a and Sync.inPool(a) then a = nil end -- returned to its pool = gone from the world
     local applied = state.applied[key]
     if not applied then return end
     -- (a live mark while the host has not answered the last change: looked at again with the next pass)
     if state.pending[key] then if live then SUB.recheck[key] = true end return end
+    local a = Sync.deref(path)
+    if a and Sync.inPool(a) then a = nil end -- returned to its pool = gone from the world
     if not a then
         if applied:sub(1, 2) == "W|" then
             pickArch[key] = applied:match("^W|([^{*#]*)")
@@ -3131,7 +3131,7 @@ local function detectDrops()
     local cur = invCounts()
     local carKinds = {}
     pcall(function()
-        local c = FindFirstOf("BP_InventoryManager_C").Inventory_CarEquipped
+        local c = first("BP_InventoryManager_C").Inventory_CarEquipped
         if not (c and c:IsValid()) then return end -- (none in a garage between cars: an error each pass)
         for i = 1, c.Slots:GetArrayNum() do
             local s = c.Slots[i]
@@ -3167,7 +3167,7 @@ local function detectDrops()
         end
     end
     any = next(lost) ~= nil
-    local pc = FindFirstOf("PlayerController")
+    local pc = first("PlayerController")
     local pawn = pc and pc.Pawn
     if not (pawn and pawn:IsValid()) then return end
     local near = {}
@@ -3332,6 +3332,16 @@ local function clientFrame(deadline)
     end
     t0 = pstart()
     if CoopSyncTraceNote then CoopSyncTraceNote(detectOne) end
+    -- Under sustained load, spread only the background scan over more
+    -- frames. Incoming events and dirty slots above keep their full budget.
+    if CoopSyncHitch and (CoopSyncHitch.modMs or 0) >= 6 then
+        -- Windows os.clock() advances in milliseconds. Skip one slice
+        -- after each active one instead of relying on sub-ms deadlines.
+        if dpass.rest then dpass.rest = nil return end
+        if os.clock() > deadline then return end
+        dpass.rest = true
+        deadline = math.min(deadline, os.clock() + 0.0006)
+    end
     while dpass.i <= #dpass.keys and os.clock() <= deadline do
         local key = dpass.keys[dpass.i]
         dpass.i = dpass.i + 1

@@ -174,7 +174,7 @@ local function readControl()
 end
 
 local function gameState()
-    local gi = FindFirstOf("DrivingGameInstance")
+    local gi = (CoopSyncFirst or FindFirstOf)("DrivingGameInstance")
     local ok, st = pcall(function() return gi.CurrentGameplayState end)
     return ok and tonumber(st) or -1
 end

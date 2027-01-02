@@ -89,10 +89,11 @@ $gs = Dj $cd; $gi = Ghost $cd
 Check "guest: its own break stopped (only the host's play)" ($gs -eq 'none' -and [int]$gi.dj_stopped -ge 1) "guest now=$gs dj_stopped=$($gi.dj_stopped)"
 
 "=== 3. guest changes channel on the twin's radio"
-$before = $ht
+$before = TrackSoon $hd
+$sentBefore = [int]$gi.rk_sent
 "  guest: " + (Send $cd "local T = CoopPlayers.twinModule() local tw for _, c in ipairs(FindAllOf('BP_PlayerCarNew_C') or {}) do if c:IsValid() and T.isTwin(c) then tw = c end end local r = tw and T.radioOf(tw) if not r then return 'no twin radio' end r.BP_RadioComponent:ChangeChannel(1) return 'channel +1'"); Start-Sleep 6
 $ht = TrackSoon $hd; $gt = TrackSoon $cd; $gi = Ghost $cd; $hi = Ghost $hd
-Check "host: its real radio changed channel" ($ht -ne $before -and $ht -ne 'nil' -and [int]$gi.rk_sent -ge 1 -and $hi.last_rk_done -eq 'true') "before=$before host now=$ht rk_sent=$($gi.rk_sent) last_rk_done=$($hi.last_rk_done)"
+Check "host: its real radio changed channel" ($ht -ne $before -and $ht -ne 'nil' -and [int]$gi.rk_sent -eq ($sentBefore + 1) -and $hi.last_rk_done -eq 'true') "before=$before host now=$ht rk_sent=$($gi.rk_sent) last_rk_done=$($hi.last_rk_done)"
 Check "guest: plays the host's new track" ($gt -eq $ht) "host=$ht guest=$gt last_track=$($gi.last_track)"
 
 "=== 4. host changes channel itself"
@@ -116,9 +117,10 @@ Check "guest: its own DJ breaks' counters back" ($cn -ne '99 99' -and $cn -match
 $ht = TrackSoon $hd; $gt = TrackSoon $cd; $gi = Ghost $cd
 Check "the guest's own car's radio plays the host's track" ($ht -ne 'nil' -and $gt -eq $ht) "host=$ht guest=$gt last_track=$($gi.last_track)"
 $before = $ht
+$sentBefore = [int]$gi.rk_sent
 "  guest changes channel on its own radio: " + (Send $cd "local T = CoopPlayers.twinModule() return tostring(T.changeChannel(T.ownCar(), 1))"); Start-Sleep 7
 $ht = TrackSoon $hd; $gt = TrackSoon $cd; $gi = Ghost $cd; $hi = Ghost $hd
-Check "the host's station changed with it, the guest plays the new track" ($ht -ne $before -and $ht -ne 'nil' -and $gt -eq $ht) "before=$before host=$ht guest=$gt rk_sent=$($gi.rk_sent) last_rk_done=$($hi.last_rk_done)"
+Check "the host's station changed with it, the guest plays the new track" ($ht -ne $before -and $ht -ne 'nil' -and $gt -eq $ht -and [int]$gi.rk_sent -eq ($sentBefore + 1) -and $hi.last_rk_done -eq 'true') "before=$before host=$ht guest=$gt rk_sent=$($gi.rk_sent) last_rk_done=$($hi.last_rk_done)"
 "  guest's radio off: " + (Send $cd "FindFirstOf('BP_CarManager_C'):SetCarRadioOnOffState(false, true) return 'off'")
 $eh = Send $hd "return CoopPlayers.report()"; $eg = Send $cd "return CoopPlayers.report()"
 Check "no errors on either side" ($eh -notmatch 'errors=[1-9]|ERR' -and $eg -notmatch 'errors=[1-9]|ERR') "host: $eh | guest: $eg"

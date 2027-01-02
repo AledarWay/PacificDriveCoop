@@ -17,6 +17,10 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2027-01-02 - Car sampling, radio controls and frame work
+
+TD.onChannel rejected manual input for 2.5 seconds after any sync attempt. Guard only the automatic skip call. Check one new RK and a successful result on both radios. Sample owner and replica by a shared scheduled time and keep brake input active until both reads.
+
 ## 2027-01-02 - Tourist sway echo
 
 A long swing could cross the two-second suppression deadline and send an extra TS. Check near the deadline and extend it by 450 ms while the body is still spinning.

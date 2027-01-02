@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2027-01-02 - Car sampling, radio controls and frame work, alpha23 pending
+
+Position limits remain 30 cm, with <=100 ms sample skew. Radio 16/16 and owncar-guest 15/15 in Quick. Watch the lower polling rate for exterior parts, trunk checks and lights under load while both players drive their own cars. The guest can still exceed the 8 ms target at 15 FPS.
+
 ## 2027-01-02 - Tourist sway echo, alpha23 pending
 
 Delayed 15 FPS range 12/12. Quick 46/50. Unchanged retries range 12/12, owncar-guest 11/11, twin-radio 16/16 and revisit 14/14. Watch for missing test mines, vehicle lag, radio timing and frame cost.
