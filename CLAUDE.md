@@ -33,6 +33,13 @@ Use `-Only range` for saw timing, Tourist poses and short sway propagation in bo
 Run `-Only anomaly,anomaly-real,session-net,knock` for moving hazards, partner visibility and foliage.
 The paired flight trace uses CoopPlayers.nowMs on the same PC. Never subtract timestamps across PCs.
 
+Use `-Only drive,owncar-guest,owncar-host,twin-radio,range,revisit` for car and world regressions.
+The local car tests schedule both position reads on CoopPlayers.nowMs. Keep the 30 cm
+position check independent from the 100 ms maximum sample skew. Check Tourist TS records
+by host actor key in both relay files. Global event counts include other moving mines.
+`-Lag` sets COOPTEST_NET for relay.ps1. Revisit uses the direct in-game TCP link.
+Report its measured FPS and mod time separately from the delay applied to relay tests.
+
 For repeated repairs and handovers run `-Only wheel-repeat,entry-repeat` with and without `-Fps 15 -Lag 120,40,1`.
 For equipment changes run `-Only twin-equip -Fps 15 -Lag 120,40,1`. Check both parking heights
 before attributing a late tilt to a part swap.

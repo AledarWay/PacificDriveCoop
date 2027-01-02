@@ -5396,3 +5396,7 @@ Sequential reads could compare a rolling car after brake release. Observed 40.6 
 ## 2027-01-02 - Surplus building variants
 
 Forest 15 seeds 12345/999 had an extra Trailer_I1 21 cm above a host Trailer_I1_03, sometimes another site too. In a separate import the first cleanup removed 30 actors and the second found 9 matching buildings and zero extras. All 155 loot actors matched. Drive now checks the post-cleanup result and keeps the brake through the scheduled comparison.
+
+## 2027-01-02 - Tourist probes
+
+Previously a kick was reported before its timer ran. Observe both live actors before moving the car, record actual application and reject missing targets. The global ev_TS count also mixed unrelated bodies. In chan-20270102-120214 both host TS records were for 04529289..., while both guest requests were for 12E20237.... Assert 1 then 2 requests and zero echoes for the actual guest target. Quick confirmed 0 -> 0 echoes with two global host events. Keep test timing and proximity limits unchanged.

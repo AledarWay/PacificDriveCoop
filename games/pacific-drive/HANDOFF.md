@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2027-01-02 - Tourist probes and final regression, alpha23 pending
+
+Quick 49/50. One runover driver missed the visual throw while the walker took the hit. Three unchanged default reruns of range/runover/revisit passed 117/117. At 15 FPS range and runover passed but revisit guest cost remains variable. No real two-PC run yet.
+
 ## 2027-01-02 - Surplus building variants, alpha23 pending
 
 Drive 26/26 and no extra actors after cleanup. Old senders still support swaps but do not authorize cleanup of surplus frames. Check other zone seeds on two PCs.
