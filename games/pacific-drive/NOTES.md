@@ -5392,3 +5392,7 @@ Before the change one guest pulse took req_TS 1 to 2 and ev_TS 1 to 2. Exercise 
 ## 2027-01-02 - Car sampling, radio controls and frame work
 
 Sequential reads could compare a rolling car after brake release. Observed 40.6 cm in drive and 6.4 cm of continued movement in owncar. Measure-CarPair schedules one timestamp, never retries based on position error. YN=1 every 3 s suppresses legacy Y for 9 s. YN=0 requests fallback. Both copies sent just one layout during the test. Weather controller, manager and map actors use weak handles reset on start. Main sync state uses generational Lua GC. Background detection yields on expensive frames, live updates run first. Default revisit repeat guest costs 4.8/3.4/3.4 ms. Forced 15 FPS over direct TCP was initially 11.6/10.2/10.2 ms. Final measurements include 9.1/7.6/8.0/7.8 ms. Keep the strict <8 ms check and profile further.
+
+## 2027-01-02 - Surplus building variants
+
+Forest 15 seeds 12345/999 had an extra Trailer_I1 21 cm above a host Trailer_I1_03, sometimes another site too. In a separate import the first cleanup removed 30 actors and the second found 9 matching buildings and zero extras. All 155 loot actors matched. Drive now checks the post-cleanup result and keeps the brake through the scheduled comparison.

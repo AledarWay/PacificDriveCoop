@@ -36,7 +36,10 @@ function SeatChecks($label, [int]$hostSeat, [int]$clientSeat) {
 function Out($dir) { Send $dir "return CoopPlayers.botExitCar()" }
 function In($dir, $door) { Send $dir "return CoopPlayers.botEnterAt('$door')" }
 
-& "$t\sync-test.ps1" -KeepHost -KeepClient -Net -DelayMs $DelayMs -JitterMs $JitterMs | Select-String 'net:|network|import:|matched on client|^PASS|^FAIL|LOOT P|LOOT F'
+$import = & "$t\sync-test.ps1" -KeepHost -KeepClient -Net -DelayMs $DelayMs -JitterMs $JitterMs
+$import | Select-String 'net:|network|import:|matched on client|^PASS|^FAIL|LOOT P|LOOT F'
+$score = $import | Where-Object { $_ -match '^replicated classes:' } | Select-Object -Last 1
+Check "guest has no extra actors after cleanup" ($score -match 'extra on client: 0$') "$score"
 $sess = @{}; Get-Content "$inst\net-session.txt" | ForEach-Object { $k, $v = $_ -split '=', 2; $sess[$k] = $v }
 $hchan = $sess.hchan; $cchan = $sess.cchan
 "=== start sync (state + players)"
@@ -76,12 +79,16 @@ Check "host's car really drove on the client's input (>= 500 units)" ($moved -ge
 # (let go in drive, the game's car creeps on by itself, ~270 units/s - the coasting flake: speed 104-278 after 8 s;
 # so the client brakes it, which also checks the brake pedal's relay)
 # (held through the checks: the test road runs downhill, 1300 units down - a 4 s brake left it rolling at 214)
-"  client brakes: " + (Send $cd "return CoopPlayers.botInput(9, 0, 0, 1.0)")
+"  client brakes: " + (Send $cd "return CoopPlayers.botInput(18, 0, 0, 1.0)")
 Start-Sleep 2
 $braking = Wheel $hd
 Check "host receives the client's brake pedal" ([double]$braking.received_brake -gt 0.9) $braking.raw
 Start-Sleep 6
-$hw = Wheel $hd; $cw = Wheel $cd
+. "$t\car-pair.ps1"
+$hw, $cw = Measure-CarPair 'wheelInfo'
+Send $cd "return CoopPlayers.botInput(0, 0, 0, 0)" | Out-Null
+$gap = [math]::Abs([long]$hw.sample_ms - [long]$cw.sample_ms)
+Check "brake held through simultaneous samples" ($gap -le 100 -and [double]$hw.received_brake -gt 0.9) "gap $gap ms brake $($hw.received_brake)"
 $err = Dist $hw.car $cw.car
 Check "client's car copy matches the host's car (<= 30 units)" ($err -le 30) "host car $($hw.car), client copy $($cw.car), error $err"
 Check "the car stopped on the client's brake (speed < 50)" ([double]$hw.speed -lt 50) "speed $($hw.speed)"

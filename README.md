@@ -156,6 +156,9 @@ entry, note whether the door highlighted and which player last drove the car.
 
 ## Known issues
 
+- At a 15 FPS cap, the guest can still spend over 8 ms per frame on co-op after a zone reload.
+  Both players should update together to reduce repeated car data and remove extra building variants.
+
 - The guest's game can crash now and then while entering the host's zone or following the host to the next zone.
   The latest build checks inventory references during loading. Update both the Lua scripts and
   CoopNative together on both PCs. If a crash recurs, please send the reports.

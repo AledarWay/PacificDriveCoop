@@ -455,13 +455,16 @@ function M.export(path)
     end
     -- Kind F: every building frame (not replicated; the client aligns its frames to these after the import:
     -- level farms pick their silo variant per run, a spawner can come out another variant)
+    local frames = {}
     for _, a in ipairs(N and nfind(TAG.FRAME, OPT.LEVEL) or FindAllOf("Actor") or {}) do
         if N or (usable(a) and inWorld(a) and clsName(a):find("^BP_BuildingFrame_")) then
             local l, r, s = a:K2_GetActorLocation(), a:K2_GetActorRotation(), a:GetActorScale3D()
-            f:write(string.format("F\t%s\t%.2f\t%.2f\t%.2f\t%.3f\t%.3f\t%.3f\t%.4f\t%.4f\t%.4f\t%s\t\n",
-                a:GetClass():GetFullName():gsub("^%S+ ", ""), l.X, l.Y, l.Z, r.Pitch, r.Yaw, r.Roll, s.X, s.Y, s.Z, key(a)))
+            frames[#frames + 1] = string.format("F\t%s\t%.2f\t%.2f\t%.2f\t%.3f\t%.3f\t%.3f\t%.4f\t%.4f\t%.4f\t%s",
+                a:GetClass():GetFullName():gsub("^%S+ ", ""), l.X, l.Y, l.Z, r.Pitch, r.Yaw, r.Roll, s.X, s.Y, s.Z, key(a))
         end
     end
+    -- Empty loot and variant columns keep the format readable by older guests.
+    for _, row in ipairs(frames) do f:write(row .. "\t\t\t" .. #frames .. "\n") end
     -- Kind P: prefab dressing (see dressing above); the look goes in the loot column
     for _, d in ipairs(dressing()) do
         local a = d.a
@@ -488,7 +491,7 @@ local function readList(path)
     for line in (text or ""):gmatch("[^\r\n]+") do
         local t = split(line)
         list[#list + 1] = {
-            kind = t[1], cls = t[2], key = t[12], loot = t[13] or "", variant = t[14],
+            kind = t[1], cls = t[2], key = t[12], loot = t[13] or "", variant = t[14], frameCount = tonumber(t[15]),
             loc = { X = tonumber(t[3]), Y = tonumber(t[4]), Z = tonumber(t[5]) },
             rot = { Pitch = tonumber(t[6]), Yaw = tonumber(t[7]), Roll = tonumber(t[8]) },
             scale = { X = tonumber(t[9]), Y = tonumber(t[10]), Z = tonumber(t[11]) },
@@ -718,27 +721,43 @@ local failedKeys = {} -- host keys whose spawn failed at the last import (cleanu
 
 -- Building frames to the host's (list rows of kind F): a client frame on a host frame's spot with another
 -- class is replaced (frame + everything attached under it), a missing one is spawned. Client frames on no
--- host spot are only counted (not removed yet). Swapping a silo variant and travelling after was checked.
+-- host spot are removed only once all host frames are present in this world.
 function M.alignFrames(list)
     local host = {}
     for _, e in ipairs(list) do if e.kind == "F" then host[#host + 1] = e end end
     if #host == 0 then return "frames: none listed" end
+    local world = M.worldName()
+    local level = "." .. world .. ":PersistentLevel."
+    if world == "?" then return "frames: world unavailable" end
+    local complete, seen = true, {}
+    for _, h in ipairs(host) do
+        if not (h.key and h.key:find(level, 1, true)) then return "frames: world mismatch" end
+        if seen[h.key] or (h.frameCount and h.frameCount ~= #host) then return "frames: incomplete list" end
+        seen[h.key] = true
+        if not h.frameCount then complete = false end
+    end
     local mine = {}
     for _, a in ipairs(N and nfind(TAG.FRAME, OPT.LEVEL) or FindAllOf("Actor") or {}) do
         if N or (usable(a) and inWorld(a) and clsName(a):find("^BP_BuildingFrame_")) then
-            mine[#mine + 1] = { a = a, loc = a:K2_GetActorLocation(), cls = a:GetClass():GetFullName():gsub("^%S+ ", "") }
+            local name = a:GetFullName()
+            if name:find(level, 1, true) then
+                mine[#mine + 1] = { name = name, loc = a:K2_GetActorLocation(), cls = a:GetClass():GetFullName():gsub("^%S+ ", "") }
+            end
         end
     end
     local same, doomed, todo, matched = 0, {}, {}, {}
     for _, h in ipairs(host) do
         local hit
         for i, m in ipairs(mine) do
-            if not matched[i] and dist2(m.loc, h.loc) < 25 then hit = i break end
+            if not matched[i] and dist2(m.loc, h.loc) < 25 then
+                hit = i
+                if m.cls == h.cls then break end
+            end
         end
         if hit then
             matched[hit] = true
             if mine[hit].cls == h.cls then same = same + 1
-            else doomed[mine[hit].a:GetFullName()] = true todo[#todo + 1] = h end
+            else doomed[mine[hit].name] = true todo[#todo + 1] = h end
         else
             todo[#todo + 1] = h
         end
@@ -754,6 +773,16 @@ function M.alignFrames(list)
     for _, h in ipairs(todo) do
         local b = M.spawnEntry(h)
         if b then spawned = spawned + 1 CoopSyncKeep[b:GetFullName()] = true end
+    end
+    -- Another seed can build a second trailer above the correct one, or
+    -- an entirely different site. Use the same child cleanup as a swap.
+    if complete and extra > 0 and spawned == #todo then
+        local surplus, cursor = {}, {}
+        for i, m in ipairs(mine) do
+            if not matched[i] then surplus[#surplus + 1] = m.name end
+        end
+        while not destroyTrees(surplus, cursor) do end
+        removed = removed + (cursor.n or 0)
     end
     return string.format("frames: same=%d replaced/added=%d (spawned %d, removed %d actors) extra=%d", same, #todo, spawned, removed, extra)
 end

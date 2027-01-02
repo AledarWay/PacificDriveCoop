@@ -17,6 +17,10 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2027-01-02 - Surplus building variants
+
+When two seeds rolled different trailer sites, alignment counted extra guest frames without removing them. Prefer exact class matches and clean up unmatched frames with their children after completing the host set. Require matching world and complete frame counts.
+
 ## 2027-01-02 - Car sampling, radio controls and frame work
 
 TD.onChannel rejected manual input for 2.5 seconds after any sync attempt. Guard only the automatic skip call. Check one new RK and a successful result on both radios. Sample owner and replica by a shared scheduled time and keep brake input active until both reads.

@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2027-01-02 - Surplus building variants, alpha23 pending
+
+Drive 26/26 and no extra actors after cleanup. Old senders still support swaps but do not authorize cleanup of surplus frames. Check other zone seeds on two PCs.
+
 ## 2027-01-02 - Car sampling, radio controls and frame work, alpha23 pending
 
 Position limits remain 30 cm, with <=100 ms sample skew. Radio 16/16 and owncar-guest 15/15 in Quick. Watch the lower polling rate for exterior parts, trunk checks and lights under load while both players drive their own cars. The guest can still exceed the 8 ms target at 15 FPS.

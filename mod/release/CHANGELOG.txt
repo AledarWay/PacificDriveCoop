@@ -24,6 +24,7 @@ World sync:
 - Guests recover when a weather preset finishes loading late.
 - A swaying Tourist now waits for motion to settle before reporting another kick to the other player.
 - Manual channel changes work immediately after radio synchronization. Native car copies avoid repeat mesh transfers and unchanged component updates.
+- Guests remove extra building variants after confirming the complete building list for the current zone.
 - Periodic fuel updates no longer overwrite a guest's recent barrel or canister change.
 - Added a safeguard against a parked car pitching forward when a partner takes the wheel.
 - Replaced doors refresh their hinges on the remote car. Wheel and door repairs now
