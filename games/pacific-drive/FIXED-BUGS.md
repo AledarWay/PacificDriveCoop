@@ -17,6 +17,10 @@ Commit:    hash    Test: which test covers it now
 
 ---
 
+## 2027-01-02 - Tourist sway echo
+
+A long swing could cross the two-second suppression deadline and send an extra TS. Check near the deadline and extend it by 450 ms while the body is still spinning.
+
 ## 2027-01-01 - Late weather assets
 
 A preset missing on first lookup was cached as false forever. Resolve live weather objects on demand, throttling explicit reloads per path for five seconds.

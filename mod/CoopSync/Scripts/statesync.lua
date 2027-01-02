@@ -2834,6 +2834,7 @@ local TOUR_CLS = "BP_Hazard_Landmine_C"
 local TOUR_NEAR = 3000
 local TOUR_SPIN = 30     -- deg/s: a body turning faster sways
 local TOUR_QUIET_S = 2   -- after a sway sent / taken: not sent again
+local TOUR_SETTLE_S = 0.45 -- bridge brief slowdowns as the pendulum reverses
 local TOUR_FUSE_S = 4    -- the taken sway's tilt fuse off this long
 local TOUR_PER_TICK = 20 -- TP lines a tick
 local TOUR_POSE_S = 30   -- each pose again this often (one the guest had not mapped yet)
@@ -2894,13 +2895,20 @@ function TOUR.tick()
     end
     for _, path in ipairs(TOUR.near) do
         local key = role == "host" and path or reverse[path]
-        local a = key and now - (TOUR.quiet[key] or -1e9) > TOUR_QUIET_S and Sync.deref(path)
+        local untilTime = key and TOUR.quiet[key] or -1e9
+        -- Sample again just before the deadline. A long swing is still the
+        -- original impulse, even if it runs past the fixed two-second guard.
+        local a = key and now >= untilTime - TOUR_SETTLE_S and Sync.deref(path)
         if Sync.alive(a) then
             local ok, w = pcall(function() return a.Body:GetPhysicsAngularVelocityInDegrees(FName("None")) end)
             if ok and w and w.X * w.X + w.Y * w.Y + w.Z * w.Z > TOUR_SPIN ^ 2 then
+                if now <= untilTime then
+                    TOUR.quiet[key] = now + TOUR_SETTLE_S
+                    goto nextTourist
+                end
                 local okV, v = pcall(function() return a.Body:GetPhysicsLinearVelocityAtPoint(a.TipScene:K2_GetComponentLocation(), FName("None")) end)
                 if okV and v then
-                    TOUR.quiet[key] = now
+                    TOUR.quiet[key] = now + TOUR_QUIET_S
                     -- (a body in a heap or a blast flies off at 1000s: the other side's push held to a kick's)
                     local n = math.sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z)
                     if n > TOUR_PUSH_MAX then v = { X = v.X / n * TOUR_PUSH_MAX, Y = v.Y / n * TOUR_PUSH_MAX, Z = v.Z / n * TOUR_PUSH_MAX } end
@@ -2909,6 +2917,7 @@ function TOUR.tick()
                 end
             end
         end
+        ::nextTourist::
     end
 end
 local function tourActor(key) if role == "host" then return Sync.deref(key) end return resolve(key) end
@@ -2945,7 +2954,7 @@ function TOUR.apply(t)
     end
     -- TS: swaying here already (both sides' bodies hit at once) is left alone
     local now = os.clock()
-    TOUR.quiet[t[2]] = now
+    TOUR.quiet[t[2]] = now + TOUR_QUIET_S
     local ok = pcall(function()
         local b = a.Body
         local w = b:GetPhysicsAngularVelocityInDegrees(FName("None"))

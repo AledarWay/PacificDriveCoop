@@ -5384,3 +5384,7 @@ Damping 500 still allowed 8.9 degrees. ShutImpulse reached 13.3. Neither experim
 ## 2027-01-01 - Late weather assets
 
 Weather test covers a preset becoming available during cooldown, replacement after switching away, explicit retry and resetting cooldown at session start. No raw asset references retained. No claim about crash rates or graphics settings.
+
+## 2027-01-02 - Tourist sway echo
+
+Before the change one guest pulse took req_TS 1 to 2 and ev_TS 1 to 2. Exercise a near deadline on the live spinning body. Both passing runs kept ev_TS at 1. Quick lost the selected mine before sampling. Separate flakes included a 35.7 cm car error, radio channel check and 8.6 ms guest frame. No thresholds relaxed.

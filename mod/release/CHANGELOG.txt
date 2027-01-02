@@ -22,6 +22,7 @@ World sync:
 - Rear seat exit timers now target the original doors and stop when the session ends.
 - Exiting a rear seat now leaves the driver door still and opens the corresponding rear door.
 - Guests recover when a weather preset finishes loading late.
+- A swaying Tourist now waits for motion to settle before reporting another kick to the other player.
 - Periodic fuel updates no longer overwrite a guest's recent barrel or canister change.
 - Added a safeguard against a parked car pitching forward when a partner takes the wheel.
 - Replaced doors refresh their hinges on the remote car. Wheel and door repairs now

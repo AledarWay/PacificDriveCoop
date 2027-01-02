@@ -247,7 +247,20 @@ spin(0)
 T.tick()
 spin(140)
 local speed = b:GetPhysicsAngularVelocityInDegrees(bone).Y
-local ok,why = pcall(function() T.tick() T.tick() end)
+local ok,why = pcall(function()
+    T.tick()
+    T.tick()
+    -- Advance this body's quiet deadline to its last 100 ms while still
+    -- spinning. The ongoing swing must extend it without sending a new TS.
+    local key = '$k2'
+    local original = assert(T.quiet[key])
+    local now = os.clock()
+    T.quiet[key] = now + 0.1
+    T.tick()
+    local extended = T.quiet[key] > now + 0.3
+    T.quiet[key] = original
+    assert(extended, 'ongoing swing lost its echo guard')
+end)
 spin(0)
 if not ok then return tostring(why) end
 return string.format('speed=%.0f',speed)

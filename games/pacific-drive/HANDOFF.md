@@ -3,6 +3,10 @@
 Read this first, then `NOTES.md` (same folder: the full engineering log, newest sections at the end).
 The owner writes in Russian; answers, task lists and summaries in Russian. Code, comments, NOTES in English.
 
+## 2027-01-02 - Tourist sway echo, alpha23 pending
+
+Delayed 15 FPS range 12/12. Quick 46/50. Unchanged retries range 12/12, owncar-guest 11/11, twin-radio 16/16 and revisit 14/14. Watch for missing test mines, vehicle lag, radio timing and frame cost.
+
 ## 2027-01-01 - Late weather assets, alpha23 pending
 
 Packet regression failed on the old cache and passes now. Quick 49/50, range reported an extra TS. Nextzone 50 paired samples peaked at 0.4% sun and fog difference.
